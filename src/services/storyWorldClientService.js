@@ -21,6 +21,12 @@ import {
   updateGuestStory,
 } from '../lib/guestSession.js';
 import { sanitizeStoryAssetId } from '../lib/storyWorld.js';
+import {
+  ERROR_CATEGORIES,
+  classifyAppError,
+  fetchWithTimeout,
+  logAppError,
+} from '../lib/errorHandler.js';
 
 /**
  * Generates a fresh original multi-scene story via the authenticated backend route.
@@ -40,21 +46,25 @@ export async function requestStoryImage({ story, scene = null, assetId, isCover 
 
   const doPost = async (forceRefresh = false) => {
     const token = forceRefresh ? await getActiveAuthToken(true) : initialToken;
-    return fetch(buildApiUrl('/api/ai/storyworld/image'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+    return fetchWithTimeout(
+      buildApiUrl('/api/ai/storyworld/image'),
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          storyId: story.id,
+          assetId,
+          story,
+          scene,
+          isCover,
+          forceRegenerate,
+        }),
       },
-      body: JSON.stringify({
-        storyId: story.id,
-        assetId,
-        story,
-        scene,
-        isCover,
-        forceRegenerate,
-      }),
-    });
+      45_000,
+    );
   };
 
   let resp = await doPost(false);
@@ -63,8 +73,20 @@ export async function requestStoryImage({ story, scene = null, assetId, isCover 
   }
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
-    const err = new Error(data?.error || 'Could not generate illustration right now.');
-    err.code = data?.code || 'STORY_IMAGE_FAILED';
+    const classified = classifyAppError(
+      { message: data?.error, code: data?.code, status: resp.status },
+      { category: ERROR_CATEGORIES.AI, status: resp.status, fallback: 'Could not generate illustration right now.' },
+    );
+    logAppError({
+      error: { message: data?.error || classified.message, code: data?.code },
+      category: classified.category,
+      feature: 'storyworld-image',
+      status: resp.status,
+      level: 'warn',
+    });
+    const err = new Error(classified.message);
+    err.code = data?.code || classified.code || 'STORY_IMAGE_FAILED';
+    err.status = resp.status;
     err.paidKeyRequired = Boolean(data?.paidKeyRequired);
     throw err;
   }
@@ -83,10 +105,14 @@ export async function fetchCachedStoryImageBlobUrl(storyId, assetId) {
 
   const doGet = async (forceRefresh = false) => {
     const token = forceRefresh ? await getActiveAuthToken(true) : initialToken;
-    return fetch(buildApiUrl(`/api/ai/storyworld/images/${encodeURIComponent(safeStoryId)}/${encodeURIComponent(safeAssetId)}`), {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    return fetchWithTimeout(
+      buildApiUrl(`/api/ai/storyworld/images/${encodeURIComponent(safeStoryId)}/${encodeURIComponent(safeAssetId)}`),
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+      },
+      15_000,
+    );
   };
 
   let resp = await doGet(false);
@@ -216,7 +242,7 @@ export async function loadSavedStories(user, maxItems = 20) {
         return tb - ta;
       });
   } catch (err) {
-    console.warn('Could not load saved stories:', err?.message || err);
+    logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'storyworld-load-library', level: 'warn' });
     return [];
   }
 }

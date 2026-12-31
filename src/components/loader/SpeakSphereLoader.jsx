@@ -241,7 +241,8 @@ export function SpeakSphereLoader({
               </p>
 
               <p className="ss-offline-waiting">
-                {reconnecting ? 'Restoring your learning experience...' : 'Waiting for internet connection...'}
+                <span className="ss-offline-circular-spinner" aria-hidden="true" />
+                <span>{reconnecting ? 'Restoring your learning experience...' : 'Waiting for internet connection...'}</span>
               </p>
 
               <div className="ss-loader-underline" aria-hidden="true">

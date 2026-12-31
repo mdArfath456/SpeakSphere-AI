@@ -45,6 +45,7 @@ import {
   resolveProviderLabel,
   toEpochMs,
 } from '../../lib/adminUsers.js';
+import { ERROR_CATEGORIES, logAppError, toUserFriendlyError } from '../../lib/errorHandler.js';
 import './SuperAdminDashboard.css';
 
 function UserAvatar({ userDoc, size = 'sm' }) {
@@ -85,39 +86,41 @@ export function SuperAdminDashboard({ section = 'overview' }) {
   const [auditLoaded, setAuditLoaded] = useState(false);
   const [auditError, setAuditError] = useState('');
 
+  const loadUsers = React.useCallback(async (isActive = () => true) => {
+    if (!user || !user.emailVerified) {
+      if (isActive()) setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const uSnap = await getDocs(query(collection(db, 'users'), limit(200)));
+      if (!isActive()) return;
+      const rows = uSnap.docs.map((d) =>
+        enrichOwnAdminRecord({ id: d.id, uid: d.id, ...d.data() }, user),
+      );
+      setUsers(rows);
+    } catch (err) {
+      logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'admin-load-users' });
+      if (isActive()) {
+        setError(
+          err?.code === 'permission-denied'
+            ? 'You do not have permission to manage registered accounts.'
+            : toUserFriendlyError(err, 'Could not load registered user accounts right now.', { category: ERROR_CATEGORIES.DATABASE }),
+        );
+      }
+    } finally {
+      if (isActive()) setLoading(false);
+    }
+  }, [user]);
+
   useEffect(() => {
     let active = true;
-    async function loadUsers() {
-      if (!user || !user.emailVerified) {
-        if (active) setLoading(false);
-        return;
-      }
-      setLoading(true);
-      setError('');
-      try {
-        const uSnap = await getDocs(query(collection(db, 'users'), limit(200)));
-        if (!active) return;
-        const rows = uSnap.docs.map((d) =>
-          enrichOwnAdminRecord({ id: d.id, uid: d.id, ...d.data() }, user),
-        );
-        setUsers(rows);
-      } catch (err) {
-        if (active) {
-          setError(
-            err?.code === 'permission-denied'
-              ? 'Access denied. Master Admin authorization is required to manage users.'
-              : (err?.message || 'Could not load registered user accounts.'),
-          );
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    loadUsers();
+    loadUsers(() => active);
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [loadUsers]);
 
   async function loadAuditLogs() {
     if (!user || !user.emailVerified) return;
@@ -131,10 +134,11 @@ export function SuperAdminDashboard({ section = 'overview' }) {
       setAuditLogs(rows);
       setAuditLoaded(true);
     } catch (err) {
+      logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'admin-load-audit' });
       setAuditError(
         err?.code === 'permission-denied'
-          ? 'Access denied. Master Admin authorization is required to view audit logs.'
-          : (err?.message || 'Could not load audit logs.'),
+          ? 'You do not have permission to view audit logs.'
+          : toUserFriendlyError(err, 'Could not load audit logs right now.', { category: ERROR_CATEGORIES.DATABASE }),
       );
     } finally {
       setAuditLoading(false);
@@ -211,10 +215,11 @@ export function SuperAdminDashboard({ section = 'overview' }) {
             `Account ${nextFirestoreStatus === 'active' ? 'activated' : 'deactivated'} for ${targetUser.displayName || targetUser.email}.`,
           );
         } catch (err) {
+          logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'admin-update-status' });
           setError(
             err?.code === 'permission-denied'
-              ? 'Not authorized to modify this account.'
-              : (err?.message || 'Could not update account status.'),
+              ? 'You do not have permission to modify this account.'
+              : toUserFriendlyError(err, 'Could not update account status right now.', { category: ERROR_CATEGORIES.DATABASE }),
           );
         }
       },
@@ -242,10 +247,11 @@ export function SuperAdminDashboard({ section = 'overview' }) {
           );
           setNotice(`Deleted account profile for ${targetUser.displayName || targetUser.email}.`);
         } catch (err) {
+          logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'admin-delete-user' });
           setError(
             err?.code === 'permission-denied'
-              ? 'Not authorized to delete this account.'
-              : (err?.message || 'Could not delete account profile.'),
+              ? 'You do not have permission to delete this account.'
+              : toUserFriendlyError(err, 'Could not delete account profile right now.', { category: ERROR_CATEGORIES.DATABASE }),
           );
         }
       },
@@ -282,7 +288,15 @@ export function SuperAdminDashboard({ section = 'overview' }) {
       </div>
 
       {notice && <div className="alert alert-success" role="status">{notice}</div>}
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {error && (
+        <div className="alert alert-error" role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <span>{error}</span>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => loadUsers()}>Retry</button>
+            <button type="button" className="alert-dismiss-btn" aria-label="Dismiss error" onClick={() => setError('')}>×</button>
+          </div>
+        </div>
+      )}
 
       {!isUsersView && (
         <>
@@ -630,7 +644,15 @@ export function SuperAdminDashboard({ section = 'overview' }) {
                   </p>
                 </div>
               </div>
-              {auditError && <div className="alert alert-error" role="alert" style={{ marginBottom: 12 }}>{auditError}</div>}
+              {auditError && (
+                <div className="alert alert-error" role="alert" style={{ marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                  <span>{auditError}</span>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={loadAuditLogs}>Retry</button>
+                    <button type="button" className="alert-dismiss-btn" aria-label="Dismiss audit log error" onClick={() => setAuditError('')}>×</button>
+                  </div>
+                </div>
+              )}
               {auditLoading ? (
                 <div className="empty-state">
                   <SpeakSphereLoader variant="inline" message="Loading audit logs..." />

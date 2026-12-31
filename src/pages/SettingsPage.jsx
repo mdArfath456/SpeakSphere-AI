@@ -5,6 +5,8 @@ import { SUPPORTED_LANGUAGES } from '../lib/lsrwEngine.js';
 import { fetchAgentStatus } from '../services/aiAgentService.js';
 import { ContactSection } from '../components/ContactSection.jsx';
 import { resolveProviderLabel } from '../lib/adminUsers.js';
+import { useToast } from '../contexts/ToastContext.jsx';
+import { ERROR_CATEGORIES, logAppError, toUserFriendlyError } from '../lib/errorHandler.js';
 
 export function SettingsPage() {
   const { user, profile, updateUserProfile } = useAuth();
@@ -13,9 +15,13 @@ export function SettingsPage() {
   const [highContrast, setHighContrast] = useState(() => localStorage.getItem('ss_high_contrast') === 'true');
   const [dyslexic, setDyslexic] = useState(() => localStorage.getItem('ss_dyslexic') === 'true');
   const [language, setLanguage] = useState(profile?.preferredLanguage || 'English');
+  const { notifyError, notifySuccess } = useToast();
   const [savedNotice, setSavedNotice] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [savingLang, setSavingLang] = useState(false);
   const [agentStatus, setAgentStatus] = useState(null);
   const [statusError, setStatusError] = useState('');
+  const [statusCheckNonce, setStatusCheckNonce] = useState(0);
 
   useEffect(() => {
     if (profile?.preferredLanguage) {
@@ -26,28 +32,49 @@ export function SettingsPage() {
   useEffect(() => {
     if (isSuperAdmin) return undefined;
     let active = true;
+    setStatusError('');
     fetchAgentStatus({ verifyModel: true })
       .then((data) => {
         if (active) setAgentStatus(data);
       })
       .catch((err) => {
-        if (active) setStatusError(err?.message || 'Status check unavailable.');
+        if (active) {
+          setStatusError(toUserFriendlyError(err, 'AI status check is temporarily unavailable.', { category: ERROR_CATEGORIES.AI }));
+        }
       });
     return () => { active = false; };
-  }, [isSuperAdmin]);
+  }, [isSuperAdmin, statusCheckNonce]);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-font-size', fontSize);
-    document.documentElement.setAttribute('data-high-contrast', String(highContrast));
-    document.documentElement.setAttribute('data-dyslexic', String(dyslexic));
-    localStorage.setItem('ss_font_size', fontSize);
-    localStorage.setItem('ss_high_contrast', String(highContrast));
-    localStorage.setItem('ss_dyslexic', String(dyslexic));
+    try {
+      document.documentElement.setAttribute('data-font-size', fontSize);
+      document.documentElement.setAttribute('data-high-contrast', String(highContrast));
+      document.documentElement.setAttribute('data-dyslexic', String(dyslexic));
+      localStorage.setItem('ss_font_size', fontSize);
+      localStorage.setItem('ss_high_contrast', String(highContrast));
+      localStorage.setItem('ss_dyslexic', String(dyslexic));
+    } catch {
+      // Ignore storage quota/privacy-mode errors safely
+    }
   }, [fontSize, highContrast, dyslexic]);
 
   async function saveLanguage() {
-    await updateUserProfile({ preferredLanguage: language });
-    setSavedNotice(`Tutor explanation language updated to ${language}.`);
+    setSaveError('');
+    setSavedNotice('');
+    setSavingLang(true);
+    try {
+      await updateUserProfile({ preferredLanguage: language });
+      const msg = `Tutor explanation language updated to ${language}.`;
+      setSavedNotice(msg);
+      notifySuccess(msg, 'Preference saved');
+    } catch (err) {
+      logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'settings-save-language' });
+      const msg = toUserFriendlyError(err, 'Could not save your language preference. Please try again.', { category: ERROR_CATEGORIES.DATABASE });
+      setSaveError(msg);
+      notifyError(err, { feature: 'settings-save-language', category: ERROR_CATEGORIES.DATABASE, fallback: msg, onRetry: saveLanguage, skipLog: true });
+    } finally {
+      setSavingLang(false);
+    }
   }
 
   if (isSuperAdmin) {
@@ -131,7 +158,8 @@ export function SettingsPage() {
         </div>
       </div>
 
-      {savedNotice && <div className="alert alert-success">{savedNotice}</div>}
+      {saveError && <div className="alert alert-error" role="alert">{saveError}</div>}
+      {savedNotice && <div className="alert alert-success" role="status">{savedNotice}</div>}
 
       <div className="dashboard-equal-col">
         <section className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -166,8 +194,8 @@ export function SettingsPage() {
               ))}
             </select>
           </div>
-          <button type="button" className="btn btn-primary" onClick={saveLanguage} style={{ alignSelf: 'flex-start' }}>
-            Save language preference
+          <button type="button" className="btn btn-primary" disabled={savingLang} onClick={saveLanguage} style={{ alignSelf: 'flex-start' }}>
+            {savingLang ? 'Saving...' : 'Save language preference'}
           </button>
         </section>
       </div>
@@ -178,7 +206,12 @@ export function SettingsPage() {
           Credentials are managed securely on the server only. No API keys are stored or entered in the browser.
         </p>
         {statusError ? (
-          <div className="meta-row">{statusError}</div>
+          <div className="alert alert-warning" role="status" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span>{statusError}</span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStatusCheckNonce((n) => n + 1)}>
+              Retry
+            </button>
+          </div>
         ) : !agentStatus ? (
           <div className="meta-row">Checking gateway status…</div>
         ) : (

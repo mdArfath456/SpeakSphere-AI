@@ -18,8 +18,10 @@ export function LoginPage() {
     profileError,
     authError,
     authErrorCode,
+    authErrorSeverity,
     setAuthError,
     setAuthErrorCode,
+    setAuthErrorSeverity,
     signInWithGoogle,
     signInWithEmail,
     registerWithEmail,
@@ -96,6 +98,7 @@ export function LoginPage() {
     setNotice('');
     setAuthError('');
     setAuthErrorCode('');
+    setAuthErrorSeverity?.('error');
   }
 
   async function handleGoogleLogin() {
@@ -104,7 +107,7 @@ export function LoginPage() {
     try {
       await signInWithGoogle();
     } catch {
-      // Surfaced via authError
+      // Surfaced via authError / authErrorSeverity
     } finally {
       setSubmitting(false);
     }
@@ -113,28 +116,40 @@ export function LoginPage() {
   async function handleEmailSubmit(e) {
     e.preventDefault();
     setNotice('');
-    if (!email.trim()) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setAuthErrorSeverity?.('warning');
       setAuthError('Please enter your email address.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setAuthErrorSeverity?.('warning');
+      setAuthError('Please enter a valid email address.');
       return;
     }
     setSubmitting(true);
     try {
       if (mode === 'forgot') {
-        await requestPasswordReset(email.trim());
+        await requestPasswordReset(trimmedEmail);
         setNotice('Password reset instructions have been sent to your email address.');
       } else if (mode === 'register') {
         if (!name.trim() || password.length < 6) {
+          setAuthErrorSeverity?.('warning');
           setAuthError('Enter your name and a password with at least 6 characters.');
           setSubmitting(false);
           return;
         }
-        await registerWithEmail(name, email.trim(), password);
-        setNotice('Account created! Please check your inbox and verify your email before accessing cloud records.');
+        const res = await registerWithEmail(name, trimmedEmail, password);
+        if (res && res.verificationSent === false) {
+          setNotice('Account created! We could not send the verification email right now—please check back shortly.');
+        } else {
+          setNotice('Account created! Please check your inbox and verify your email before accessing cloud records.');
+        }
       } else {
-        await signInWithEmail(email.trim(), password);
+        await signInWithEmail(trimmedEmail, password);
       }
     } catch {
-      // Surfaced via authError
+      // Surfaced via authError / authErrorSeverity
     } finally {
       setSubmitting(false);
     }
@@ -218,21 +233,42 @@ export function LoginPage() {
             </button>
           </div>
 
-          {authError && (
-            <div className="alert alert-error" role="alert" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
-              <span>{authError}</span>
-              {authErrorCode === 'auth/email-already-in-use' && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchMode('login')}>
-                    Switch to Sign In
-                  </button>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchMode('forgot')}>
-                    Reset Password
+          {authError && (() => {
+            const alertClass = authErrorSeverity === 'info'
+              ? 'alert-info'
+              : authErrorSeverity === 'warning'
+                ? 'alert-warning'
+                : 'alert-error';
+            const roleAttr = authErrorSeverity === 'error' ? 'alert' : 'status';
+            return (
+              <div className={`alert ${alertClass} ss-alert-with-dismiss`} role={roleAttr} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, width: '100%' }}>
+                  <span>{authError}</span>
+                  <button
+                    type="button"
+                    className="alert-dismiss-btn"
+                    aria-label="Dismiss message"
+                    onClick={() => {
+                      setAuthError('');
+                      setAuthErrorCode('');
+                    }}
+                  >
+                    ×
                   </button>
                 </div>
-              )}
-            </div>
-          )}
+                {authErrorCode === 'auth/email-already-in-use' && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchMode('login')}>
+                      Switch to Sign In
+                    </button>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => switchMode('forgot')}>
+                      Reset Password
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
           {notice && <div className="alert alert-success" role="status"><span>{notice}</span></div>}
 
           <button

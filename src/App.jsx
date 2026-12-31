@@ -9,6 +9,8 @@ import {
 } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
 import { LiveVoiceProvider } from './contexts/LiveVoiceContext.jsx';
+import { ToastProvider, useToast } from './contexts/ToastContext.jsx';
+import { ToastViewport } from './components/Toast/ToastViewport.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { OfflineBanner, PWAInstallPrompt } from './components/PWAInstallPrompt.jsx';
 import { OfflineFallback } from './components/OfflineFallback/OfflineFallback.jsx';
@@ -91,6 +93,23 @@ function AuthLoaderOverlay() {
 
 function ConnectivityGuard() {
   const { status, isOnline, backendUnavailable, checking, retryConnection } = useNetworkStatus();
+  const { notifyWarning, notifySuccess } = useToast();
+  const prevBackendDownRef = useRef(false);
+
+  useEffect(() => {
+    const downNow = Boolean(backendUnavailable && isOnline);
+    if (downNow && !prevBackendDownRef.current) {
+      notifyWarning(
+        'Our server is temporarily unavailable. Your work stays safe while we reconnect.',
+        'Service temporarily unavailable',
+        retryConnection,
+      );
+    } else if (!downNow && prevBackendDownRef.current && isOnline) {
+      notifySuccess('Connection restored. You are back online.', 'Connected');
+    }
+    prevBackendDownRef.current = downNow;
+  }, [backendUnavailable, isOnline, notifySuccess, notifyWarning, retryConnection]);
+
   return (
     <>
       <OfflineBanner backendUnavailable={backendUnavailable && isOnline} />
@@ -262,15 +281,17 @@ function ScrollManager() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <LiveVoiceProvider>
-          <BrowserRouter>
-            <ScrollManager />
-            <ScrollRevealObserver />
-            <ConnectivityGuard />
-            <PWAInstallPrompt />
-            <AuthLoaderOverlay />
-            <Routes>
+      <ToastProvider>
+        <AuthProvider>
+          <LiveVoiceProvider>
+            <BrowserRouter>
+              <ScrollManager />
+              <ScrollRevealObserver />
+              <ConnectivityGuard />
+              <PWAInstallPrompt />
+              <AuthLoaderOverlay />
+              <ToastViewport />
+              <Routes>
             {/* Public */}
             <Route path="/" element={<PublicHomeRoute />} />
             <Route path="/login" element={<LoginPage />} />
@@ -360,10 +381,11 @@ export default function App() {
             />
 
             <Route path="*" element={<FallbackRouteRedirect />} />
-            </Routes>
-          </BrowserRouter>
-        </LiveVoiceProvider>
-      </AuthProvider>
+              </Routes>
+            </BrowserRouter>
+          </LiveVoiceProvider>
+        </AuthProvider>
+      </ToastProvider>
     </ErrorBoundary>
   );
 }

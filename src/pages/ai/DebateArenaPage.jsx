@@ -13,6 +13,7 @@ import {
   logVerifiedActivity,
   saveAiConversationLog,
 } from '../../services/learningLabService.js';
+import { ERROR_CATEGORIES, logAppError, toUserFriendlyError } from '../../lib/errorHandler.js';
 
 export function DebateArenaPage() {
   const { user, profile } = useAuth();
@@ -89,7 +90,8 @@ export function DebateArenaPage() {
       setNewModTopic('');
       setModStatus('Published teacher-moderated debate topic.');
     } catch (err) {
-      setError(err?.message || 'Could not publish moderated topic.');
+      logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'debate-publish-topic' });
+      setError(toUserFriendlyError(err, 'Could not publish moderated topic right now.', { category: ERROR_CATEGORIES.DATABASE }));
     }
   }
 

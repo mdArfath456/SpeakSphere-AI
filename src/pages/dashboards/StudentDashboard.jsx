@@ -30,6 +30,7 @@ import { db } from '../../firebase/config.js';
 import { getGuestActivities, isGuestUser } from '../../lib/guestSession.js';
 import { buildSkillMasteryMap, detectLearningGaps, generateStudyPlan } from '../../lib/lsrwEngine.js';
 import { computeDashboardMetrics } from '../../lib/progressStats.js';
+import { ERROR_CATEGORIES, logAppError, toUserFriendlyError } from '../../lib/errorHandler.js';
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -77,10 +78,11 @@ export function StudentDashboard({ mode = 'student' }) {
       });
       setRecentActivities(rows);
       setActivitiesError('');
-    } catch {
+    } catch (err) {
+      logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'dashboard-load-activities' });
       if (!isCancelled()) {
         setRecentActivities([]);
-        setActivitiesError('Could not load your learning activity from the database. Please retry.');
+        setActivitiesError(toUserFriendlyError(err, 'Could not load your learning activity from the database. Please retry.', { category: ERROR_CATEGORIES.DATABASE }));
       }
     } finally {
       if (!isCancelled()) setLoadingActivities(false);

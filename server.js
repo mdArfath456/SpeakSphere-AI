@@ -1835,6 +1835,30 @@ async function startServer() {
     });
   }
 
+  app.use((err, req, res, _next) => {
+    if (res.headersSent) return;
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+      return res.status(413).json({
+        error: 'The request or audio upload is too large. Please shorten it and try again.',
+        code: 'PAYLOAD_TOO_LARGE',
+      });
+    }
+    if (err instanceof SyntaxError && err?.status === 400 && 'body' in err) {
+      return res.status(400).json({
+        error: 'Invalid request format. Please refresh the page and try again.',
+        code: 'INVALID_JSON',
+      });
+    }
+    const status = err?.status >= 400 && err?.status < 600 ? err.status : 500;
+    console.error('Unhandled server error:', req?.method, req?.path, status, sanitizeErrorMessage(err?.message || err));
+    return res.status(status).json({
+      error: status >= 500
+        ? 'Something went wrong on our server. Please try again shortly.'
+        : sanitizeErrorMessage(err?.message || 'Request could not be completed.'),
+      code: err?.code || `HTTP_${status}`,
+    });
+  });
+
   attachLiveVoiceWebSocketServer(httpServer, { verifyIdTokenValue, allowedOrigins });
 
   httpServer.listen(PORT, '0.0.0.0', () => {
@@ -1843,6 +1867,6 @@ async function startServer() {
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start server:', err);
+  console.error('Failed to start server:', sanitizeErrorMessage(err?.message || err));
   process.exit(1);
 });

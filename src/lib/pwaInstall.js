@@ -2,7 +2,6 @@ import { MASTER_ADMIN_EMAIL } from './authRedirect.js';
 
 const ADMIN_ROLES = new Set(['super_admin']);
 const NORMAL_LEARNER_ROLES = new Set(['student', 'learner']);
-const EXCLUDED_PATHS = ['/login', '/onboarding', '/super-admin'];
 
 /**
  * Detects device/browser category so iOS Safari's lack of programmatic install prompt is handled honestly.
@@ -55,35 +54,47 @@ export function isNormalLearner({ user, profile } = {}) {
   return NORMAL_LEARNER_ROLES.has(profile.role);
 }
 
+/**
+ * Checks if the route is the public homepage (`/`).
+ * The install card is ONLY displayed on the public homepage for logged-out visitors.
+ */
+export function isPublicHomePath(pathname = '/') {
+  const cleanPath = String(pathname || '/').split(/[?#]/)[0].replace(/\/+$/, '') || '/';
+  return cleanPath === '/';
+}
+
 export function isExcludedInstallPath(pathname = '/') {
-  const cleanPath = String(pathname || '/').split(/[?#]/)[0];
-  if (cleanPath === '/') return true;
-  return EXCLUDED_PATHS.some((p) => cleanPath === p || cleanPath.startsWith(`${p}/`));
+  return !isPublicHomePath(pathname);
 }
 
 /**
- * Popup visibility state — strictly independent of whether beforeinstallprompt has fired.
- * Never reads or writes localStorage, sessionStorage, cookies, or database flags.
+ * Homepage-only PWA install prompt visibility rule:
+ * - Visible ONLY to logged-out visitors on the public homepage (`/`)
+ * - Hidden while auth/profile resolution is in progress (no flash on load)
+ * - Hidden for any authenticated user (learner, guest, or Master Admin)
+ * - Hidden when already running as an installed standalone PWA
+ * - Hidden after dismissal for the current browsing session
  */
 export function shouldShowInstallPopup({
   authReady = false,
   profileLoading = false,
   user = null,
-  profile = null,
   pathname = '/',
   isInstalled = false,
-  closedForPageView = false,
+  dismissedForSession = false,
 } = {}) {
-  if (!authReady || profileLoading || !user || !profile) return false;
-  if (!isNormalLearner({ user, profile })) return false;
-  if (isExcludedInstallPath(pathname)) return false;
-  if (isInstalled || closedForPageView) return false;
+  if (!authReady || profileLoading) return false;
+  if (user) return false;
+  if (!isPublicHomePath(pathname)) return false;
+  if (isInstalled || dismissedForSession) return false;
   return true;
 }
 
 /**
- * Determines Install App availability without any instructional guides or tutorials.
- * Programmatic one-click install is only enabled when a valid beforeinstallprompt event exists.
+ * Determines Install App action state honestly:
+ * - Enables one-click native install ONLY when `beforeinstallprompt` has fired.
+ * - On iOS Safari and unsupported browsers, shows concise browser-menu instructions
+ *   rather than pretending installation succeeded.
  */
 export function getInstallActionState({
   canPromptNative = false,
@@ -92,18 +103,21 @@ export function getInstallActionState({
 } = {}) {
   if (isIOS) {
     return {
-      disabled: true,
-      unsupportedMessage: 'Native one-click installation is not supported on iOS Safari.',
+      disabled: false,
+      mode: 'guide',
+      unsupportedMessage: 'Tap Share in Safari, then choose Add to Home Screen.',
     };
   }
   if (!canPromptNative) {
     return {
-      disabled: true,
-      unsupportedMessage: 'Native installation is currently unsupported in this browser.',
+      disabled: false,
+      mode: 'guide',
+      unsupportedMessage: 'Open your browser menu and choose Install app or Add to Home Screen.',
     };
   }
   return {
     disabled: Boolean(isPrompting),
+    mode: 'native',
     unsupportedMessage: '',
   };
 }

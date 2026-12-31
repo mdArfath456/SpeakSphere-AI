@@ -1,0 +1,14 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+node_modules
+dist
+story-assets
+.playwright-cli
+.aistudio
+*.log
+docs
+render.yaml
+vercel.json

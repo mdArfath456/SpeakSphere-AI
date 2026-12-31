@@ -45,6 +45,7 @@ import {
   isGuestUid,
   isGuestUser,
 } from '../lib/guestSession.js';
+import { ERROR_CATEGORIES, logAppError } from '../lib/errorHandler.js';
 
 const LOCAL_CACHE_PREFIX = 'ss_daily_session_';
 const inFlightSessionLoads = new Map();
@@ -300,7 +301,7 @@ export async function loadOrCreateDailySession({
           addAsked: generated.questions.map((q) => q.fingerprint),
         });
       } catch (err) {
-        console.warn('Could not persist daily session to Firestore:', err?.message || err);
+        logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'daily-session-persist', level: 'warn' });
       }
     } else if (isGuestUser(user)) {
       await savePersistentQuestionHistory(user, {
@@ -493,7 +494,7 @@ export async function saveQuestionCompletion({ user, session, questionId, userAn
         }
       }
     } catch (err) {
-      console.warn('Could not sync question completion to Firestore:', err?.message || err);
+      logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'daily-question-sync', level: 'warn' });
     }
   }
 
@@ -662,7 +663,7 @@ export async function loadOrCreateDailyMissions({
       try {
         await persistDailySessionDoc(sessionId, sessionDoc);
       } catch (err) {
-        console.warn('Could not persist daily missions session:', err?.message || err);
+        logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'daily-missions-persist', level: 'warn' });
       }
     }
 
@@ -822,7 +823,7 @@ export async function submitDailyMission({
         });
       }
     } catch (err) {
-      console.warn('Could not sync mission completion:', err?.message || err);
+      logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'daily-mission-sync', level: 'warn' });
     }
   }
 

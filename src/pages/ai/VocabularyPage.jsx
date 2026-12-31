@@ -16,6 +16,7 @@ import {
   loadStudentVocabulary,
   saveVocabularyWord,
 } from '../../services/learningLabService.js';
+import { ERROR_CATEGORIES, logAppError, toUserFriendlyError } from '../../lib/errorHandler.js';
 
 export function VocabularyPage() {
   const { user, profile, skillProfile } = useAuth();
@@ -167,7 +168,7 @@ export function VocabularyPage() {
           createdAt: serverTimestamp(),
         });
       } catch (err) {
-        console.warn('Vocabulary review sync failed:', err?.message || err);
+        logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'vocabulary-review-sync', level: 'warn' });
       }
     }
   }
@@ -200,7 +201,8 @@ export function VocabularyPage() {
       setNewAntonyms('');
       setNewPronunciation('');
     } catch (err) {
-      setError(err?.message || 'Could not save word right now.');
+      logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'vocabulary-save-word' });
+      setError(toUserFriendlyError(err, 'Could not save word right now. Please try again.', { category: ERROR_CATEGORIES.DATABASE }));
     }
   }
 

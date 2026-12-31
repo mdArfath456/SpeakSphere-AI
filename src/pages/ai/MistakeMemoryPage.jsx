@@ -11,6 +11,7 @@ import { resolveEducationStage } from '../../lib/questionEngine.js';
 import { callAiEndpoint } from '../../lib/apiClient.js';
 import { isGuestUser, updateGuestMistake } from '../../lib/guestSession.js';
 import { loadStudentMistakes, recordMistakeEntry } from '../../services/learningLabService.js';
+import { ERROR_CATEGORIES, logAppError, toUserFriendlyError } from '../../lib/errorHandler.js';
 
 export function MistakeMemoryPage() {
   const { user, profile } = useAuth();
@@ -55,7 +56,9 @@ export function MistakeMemoryPage() {
       try {
         await updateDoc(doc(db, 'mistakeHistory', item.id), { resolved: nextResolved });
       } catch (err) {
-        console.warn('Could not update mistake:', err?.message || err);
+        setMistakes((prev) => prev.map((m) => (m.id === item.id ? { ...m, resolved: item.resolved } : m)));
+        logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'mistake-toggle-resolved', level: 'warn' });
+        setError(toUserFriendlyError(err, 'Could not update this mistake right now.', { category: ERROR_CATEGORIES.DATABASE }));
       }
     }
   }
@@ -77,7 +80,13 @@ export function MistakeMemoryPage() {
           lastSeenAt: serverTimestamp(),
         });
       } catch (err) {
-        console.warn('Could not increment occurrence:', err?.message || err);
+        setMistakes((prev) =>
+          prev.map((m) =>
+            m.id === item.id ? { ...m, occurrences: item.occurrences, lastSeenAt: item.lastSeenAt } : m
+          )
+        );
+        logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'mistake-increment', level: 'warn' });
+        setError(toUserFriendlyError(err, 'Could not update occurrence count right now.', { category: ERROR_CATEGORIES.DATABASE }));
       }
     }
   }

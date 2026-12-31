@@ -1,5 +1,11 @@
 import { callAiEndpoint, getActiveAuthToken } from '../lib/apiClient.js';
 import { buildApiUrl } from '../lib/apiConfig.js';
+import {
+  ERROR_CATEGORIES,
+  classifyAppError,
+  fetchWithTimeout,
+  logAppError,
+} from '../lib/errorHandler.js';
 import { isGuestSessionActive } from '../lib/guestSession.js';
 
 async function getAgentEndpoint(path) {
@@ -9,25 +15,69 @@ async function getAgentEndpoint(path) {
     err.code = 'GUEST_FORBIDDEN';
     throw err;
   }
-  const token = await getActiveAuthToken();
-  if (!token) {
-    throw new Error('Please sign in first to check AI Agent status.');
+  const doGet = async (forceRefresh = false) => {
+    const token = await getActiveAuthToken(forceRefresh);
+    if (!token) {
+      const err = new Error('Please sign in first to check AI Agent status.');
+      err.status = 401;
+      err.code = 'AUTH_REQUIRED';
+      throw err;
+    }
+    return fetchWithTimeout(
+      buildApiUrl(path),
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+        },
+      },
+      15_000,
+    );
+  };
+
+  try {
+    let response = await doGet(false);
+    if (response.status === 401) {
+      response = await doGet(true);
+    }
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const classified = classifyAppError(
+        { message: data?.error, code: data?.code, status: response.status },
+        { category: ERROR_CATEGORIES.AI, status: response.status, fallback: 'Could not reach the AI Agent gateway.' },
+      );
+      const err = new Error(classified.message);
+      err.status = response.status;
+      err.code = classified.code;
+      err.retryable = classified.retryable;
+      throw err;
+    }
+    if (!data) {
+      const err = new Error('Received an incomplete status response from the server.');
+      err.status = 502;
+      err.code = 'GEMINI_INVALID_JSON';
+      throw err;
+    }
+    return data;
+  } catch (err) {
+    const classified = classifyAppError(err, {
+      category: ERROR_CATEGORIES.AI,
+      fallback: 'Could not reach the AI Agent gateway right now.',
+    });
+    logAppError({
+      error: err,
+      category: classified.category,
+      feature: `agent:${path}`,
+      status: classified.status,
+      level: 'warn',
+    });
+    const out = new Error(classified.message);
+    out.status = classified.status;
+    out.code = classified.code;
+    out.retryable = classified.retryable;
+    throw out;
   }
-  const response = await fetch(buildApiUrl(path), {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/json',
-    },
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const err = new Error(data?.error || 'Could not reach the AI Agent gateway.');
-    err.status = response.status;
-    err.code = data?.code || '';
-    throw err;
-  }
-  return data;
 }
 
 /**

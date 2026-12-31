@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'speaksphere-pwa-v2';
+const CACHE_VERSION = 'speaksphere-pwa-v3';
 const PRECACHE_ASSETS = [
   '/',
   '/offline.html',

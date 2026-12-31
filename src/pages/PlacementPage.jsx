@@ -7,6 +7,7 @@ import { db } from '../firebase/config.js';
 import { PLACEMENT_QUESTIONS } from '../data/curriculum.js';
 import { isGuestUser } from '../lib/guestSession.js';
 import { evaluatePlacementAnswers, generateStudyPlan, levelToCefrEstimate } from '../lib/lsrwEngine.js';
+import { ERROR_CATEGORIES, logAppError, toUserFriendlyError } from '../lib/errorHandler.js';
 
 export function PlacementPage() {
   const { user, saveSkillProfile, getHomePath } = useAuth();
@@ -16,6 +17,7 @@ export function PlacementPage() {
   const [answers, setAnswers] = useState({});
   const [result, setResult] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [error, setError] = useState('');
 
   const currentQuestion = PLACEMENT_QUESTIONS[step];
@@ -26,21 +28,11 @@ export function PlacementPage() {
     setError('');
   }
 
-  async function finishAssessment() {
-    const computed = evaluatePlacementAnswers(PLACEMENT_QUESTIONS, answers);
-    setResult(computed);
-    if (!user) return;
-    if (isGuestUser(user)) {
-      await saveSkillProfile(computed);
-      setError('Calculated for your active Guest session only. Create a free account to save your placement profile permanently.');
-      return;
-    }
-    if (!user.emailVerified) {
-      setError('Results calculated locally. Verify your email address to save your placement profile to the cloud.');
-      return;
-    }
-
+  async function persistPlacementResults(computed) {
+    if (!user || isGuestUser(user) || !user.emailVerified) return;
     setSaving(true);
+    setSaveFailed(false);
+    setError('');
     try {
       await saveSkillProfile(computed);
 
@@ -63,11 +55,28 @@ export function PlacementPage() {
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
-      console.error('Placement save error:', err);
-      setError('Results calculated! Could not sync to cloud right now, please retry saving later.');
+      logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'placement-save' });
+      setSaveFailed(true);
+      setError(toUserFriendlyError(err, 'Results calculated! Could not sync to cloud right now. Please try saving again.', { category: ERROR_CATEGORIES.DATABASE }));
     } finally {
       setSaving(false);
     }
+  }
+
+  async function finishAssessment() {
+    const computed = evaluatePlacementAnswers(PLACEMENT_QUESTIONS, answers);
+    setResult(computed);
+    if (!user) return;
+    if (isGuestUser(user)) {
+      await saveSkillProfile(computed);
+      setError('Calculated for your active Guest session only. Create a free account to save your placement profile permanently.');
+      return;
+    }
+    if (!user.emailVerified) {
+      setError('Results calculated locally. Verify your email address to save your placement profile to the cloud.');
+      return;
+    }
+    await persistPlacementResults(computed);
   }
 
   function handleNext() {
@@ -98,7 +107,21 @@ export function PlacementPage() {
           </button>
         </div>
 
-        {error && <div className="alert alert-warning">{error}</div>}
+        {error && (
+          <div className="alert alert-warning" role="status" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span>{error}</span>
+            {saveFailed && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={saving}
+                onClick={() => persistPlacementResults(result)}
+              >
+                {saving ? 'Saving...' : 'Retry Save'}
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="skill-level-grid">
           {[

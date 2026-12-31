@@ -1,0 +1,132 @@
+name: SpeakSphere AI — Cloud Run CD
+
+on:
+  workflow_run:
+    workflows:
+      - 'SpeakSphere AI — CI Validation'
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: speaksphere-cloudrun-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-cloud-run:
+    name: Deploy to Google Cloud Run (Production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    if: >-
+      (
+        github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.event == 'push'
+      ) || (
+        github.event_name == 'workflow_dispatch' &&
+        github.ref == 'refs/heads/main'
+      )
+
+    steps:
+      - name: Checkout verified commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Validate required Cloud Run & WIF repository variables
+        id: check_vars
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          GCP_SERVICE: ${{ vars.GCP_SERVICE }}
+          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
+          WIF_SERVICE_ACCOUNT: ${{ vars.WIF_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in GCP_PROJECT_ID GCP_REGION GCP_SERVICE WIF_PROVIDER WIF_SERVICE_ACCOUNT; do
+            val="${!name:-}"
+            if [ -z "$val" ]; then
+              missing="${missing} ${name}"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Actions repository variable(s):${missing}. Configure them under Settings -> Secrets and variables -> Actions -> Variables (see docs/CICD_SETUP.md)."
+            exit 1
+          fi
+          echo "All required Cloud Run and WIF repository variables are present."
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation (OIDC)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Deploy source to existing Google Cloud Run service
+        id: deploy
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ vars.GCP_SERVICE }}
+          region: ${{ vars.GCP_REGION }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          source: .
+          # Note: Do NOT pass clear_env_vars or override existing runtime env vars/secrets.
+          # Existing production environment variables, Firebase config, and Gemini API keys
+          # configured on the Cloud Run service remain intact across deployments.
+
+      - name: Verify deployed Cloud Run service via /api/health
+        env:
+          SERVICE_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SERVICE_URL" ]; then
+            echo "::error::Cloud Run deployment did not return a service URL."
+            exit 1
+          fi
+          HEALTH_URL="${SERVICE_URL%/}/api/health"
+          echo "Verifying live health endpoint: ${HEALTH_URL}"
+          for attempt in $(seq 1 12); do
+            STATUS=$(curl --silent --output /tmp/cloudrun-health.json --write-out "%{http_code}" --max-time 15 "$HEALTH_URL" || true)
+            if [ "$STATUS" = "200" ] && grep -q '"ok":true' /tmp/cloudrun-health.json; then
+              echo "Production health check passed on attempt ${attempt} (HTTP 200)."
+              exit 0
+            fi
+            echo "Attempt ${attempt}/12 returned HTTP ${STATUS:-000}. Waiting 10s..."
+            sleep 10
+          done
+          echo "::error::Production health check failed after 12 attempts. Check Cloud Run logs and consider rolling back traffic to the previous healthy revision."
+          exit 1
+
+      - name: Publish Deployment Summary
+        if: always()
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+          GCP_SERVICE: ${{ vars.GCP_SERVICE }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          {
+            echo "### SpeakSphere AI — Google Cloud Run Deployment"
+            echo "- Commit SHA: \`${{ github.event.workflow_run.head_sha || github.sha }}\`"
+            echo "- Service: \`${GCP_SERVICE:-unconfigured}\` (\`${GCP_REGION:-unconfigured}\`)"
+            if [ -n "${DEPLOY_URL:-}" ]; then
+              echo "- URL: ${DEPLOY_URL}"
+            fi
+            echo "- Status: **${{ job.status }}**"
+            if [ "${{ job.status }}" != "success" ]; then
+              echo "- **Rollback**: List revisions with \`gcloud run revisions list --service=${GCP_SERVICE} --region=${GCP_REGION} --project=${GCP_PROJECT_ID}\` and shift 100% traffic to the previous healthy revision (see \`docs/CICD_SETUP.md\`)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

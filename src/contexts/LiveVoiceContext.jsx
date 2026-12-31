@@ -20,6 +20,12 @@ import { mapLiveErrorCodeToState } from '../lib/liveAudioPipeline.js';
 import { getActiveAuthToken } from '../lib/apiClient.js';
 import { buildApiUrl } from '../lib/apiConfig.js';
 import { isGuestUser } from '../lib/guestSession.js';
+import {
+  ERROR_CATEGORIES,
+  classifyAppError,
+  fetchWithTimeout,
+  logAppError,
+} from '../lib/errorHandler.js';
 
 const LiveVoiceContext = createContext(null);
 
@@ -128,12 +134,13 @@ export function LiveVoiceProvider({ children }) {
 
   const checkHealth = useCallback(async () => {
     try {
-      const res = await fetch(buildApiUrl('/api/health'));
+      const res = await fetchWithTimeout(buildApiUrl('/api/health'), { method: 'GET', cache: 'no-store' }, 8000);
       if (!res.ok) throw new Error('offline');
       const data = await res.json();
       setHealthStatus(data?.geminiLiveConfigured ? 'online' : 'offline');
       if (data?.geminiLiveModel) setActiveModel(data.geminiLiveModel);
-    } catch {
+    } catch (err) {
+      logAppError({ error: err, category: ERROR_CATEGORIES.VOICE, feature: 'live-voice-health', level: 'warn' });
       setHealthStatus('offline');
     }
   }, []);
@@ -212,8 +219,18 @@ export function LiveVoiceProvider({ children }) {
           noticeTimerRef.current = null;
         }
         setNotice('');
-        setErrorCode(code || '');
-        setError(msg || 'Live voice connection encountered an error.');
+        const classified = classifyAppError(
+          { message: msg, code: code || '' },
+          { category: ERROR_CATEGORIES.VOICE, fallback: 'Live voice connection encountered an error. Please retry.' },
+        );
+        logAppError({
+          error: { message: msg, code: code || classified.code },
+          category: classified.category,
+          feature: 'live-voice-session',
+          level: 'warn',
+        });
+        setErrorCode(code || classified.code || '');
+        setError(classified.message);
       },
       onClosed: (reason, code) => {
         if (!mounted) return;
@@ -381,6 +398,11 @@ export function LiveVoiceProvider({ children }) {
   }, [explainInMyLanguage, language, user]);
 
   const startConversation = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setErrorCode('OFFLINE');
+      setError('Unable to connect. Please check your internet connection.');
+      return;
+    }
     setError('');
     setErrorCode('');
     setNotice('');
@@ -393,12 +415,22 @@ export function LiveVoiceProvider({ children }) {
     try {
       await controllerRef.current?.start(buildSessionConfig());
     } catch (err) {
-      setErrorCode(err?.code || '');
-      setError(err?.message || 'Could not start live voice conversation.');
+      const classified = classifyAppError(err, {
+        category: ERROR_CATEGORIES.VOICE,
+        fallback: 'Could not start live voice conversation. Please try again.',
+      });
+      logAppError({ error: err, category: classified.category, feature: 'live-voice-start', level: 'warn' });
+      setErrorCode(err?.code || classified.code || '');
+      setError(classified.message);
     }
   }, [buildSessionConfig, speakerMuted, volume]);
 
   const retryConnection = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setErrorCode('OFFLINE');
+      setError('Unable to connect. Please check your internet connection.');
+      return;
+    }
     setError('');
     setErrorCode('');
     showTransientNotice('Refreshing credentials and reconnecting...', 0);
@@ -410,8 +442,13 @@ export function LiveVoiceProvider({ children }) {
       await controllerRef.current?.reconnect(buildSessionConfig());
     } catch (err) {
       setNotice('');
-      setErrorCode(err?.code || '');
-      setError(err?.message || 'Could not reconnect live voice session.');
+      const classified = classifyAppError(err, {
+        category: ERROR_CATEGORIES.VOICE,
+        fallback: 'Could not reconnect live voice session. Please try again.',
+      });
+      logAppError({ error: err, category: classified.category, feature: 'live-voice-reconnect', level: 'warn' });
+      setErrorCode(err?.code || classified.code || '');
+      setError(classified.message);
     }
   }, [buildSessionConfig, micMuted, showTransientNotice, speakerMuted, volume]);
 
@@ -487,10 +524,12 @@ export function LiveVoiceProvider({ children }) {
     setNotice('');
     try {
       const idToken = await getActiveAuthToken(true);
-      if (!idToken) throw new Error('No active session token');
-      const resp = await fetch(buildApiUrl('/api/live-voice/check'), {
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
+      if (!idToken) throw new Error('Your session has expired. Please sign in again.');
+      const resp = await fetchWithTimeout(
+        buildApiUrl('/api/live-voice/check'),
+        { headers: { Authorization: `Bearer ${idToken}` } },
+        15_000,
+      );
       const data = await resp.json().catch(() => ({}));
       if (resp.ok && data?.ok) {
         setHealthStatus('online');
@@ -500,11 +539,22 @@ export function LiveVoiceProvider({ children }) {
           6000,
         );
       } else {
-        setErrorCode(data?.code || '');
-        setError(data?.error || 'Live Voice API check failed.');
+        const classified = classifyAppError(
+          { message: data?.error, code: data?.code, status: resp.status },
+          { category: ERROR_CATEGORIES.VOICE, status: resp.status, fallback: 'Live Voice API check failed.' },
+        );
+        logAppError({ error: { message: data?.error || classified.message, code: data?.code }, category: classified.category, feature: 'live-voice-check', status: resp.status, level: 'warn' });
+        setErrorCode(data?.code || classified.code || '');
+        setError(classified.message);
       }
-    } catch {
-      setError('Could not reach the Live Voice diagnostic endpoint.');
+    } catch (err) {
+      const classified = classifyAppError(err, {
+        category: ERROR_CATEGORIES.VOICE,
+        fallback: 'Could not reach the Live Voice diagnostic service. Please try again.',
+      });
+      logAppError({ error: err, category: classified.category, feature: 'live-voice-check', level: 'warn' });
+      setErrorCode(classified.code || '');
+      setError(classified.message);
     } finally {
       setCheckingConnection(false);
     }

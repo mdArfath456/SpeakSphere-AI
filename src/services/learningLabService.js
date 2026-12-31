@@ -23,6 +23,7 @@ import {
   isGuestSessionActive,
   isGuestUser,
 } from '../lib/guestSession.js';
+import { ERROR_CATEGORIES, logAppError } from '../lib/errorHandler.js';
 
 /**
  * Loads the student's genuine mistake history from Firestore (newest/most frequent first).
@@ -108,7 +109,7 @@ export async function recordMistakeEntry(user, { category, original, corrected, 
     });
     return { id: ref.id, deduplicated: false, occurrences: 1 };
   } catch (err) {
-    console.warn('Could not save mistake entry:', err?.message || err);
+    logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'mistake-save', level: 'warn' });
     return null;
   }
 }
@@ -134,7 +135,7 @@ export async function saveAiConversationLog(user, { mode, title, language = 'Eng
     });
     return ref.id;
   } catch (err) {
-    console.warn('Could not save conversation log:', err?.message || err);
+    logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'conversation-log-save', level: 'warn' });
     return null;
   }
 }
@@ -190,7 +191,7 @@ export async function logVerifiedActivity(user, { skill, title, minutes = 5, sco
     });
     return ref.id;
   } catch (err) {
-    console.warn('Could not log daily activity:', err?.message || err);
+    logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'daily-activity-save', level: 'warn' });
     return null;
   }
 }

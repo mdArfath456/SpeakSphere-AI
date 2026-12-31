@@ -1,38 +1,52 @@
 import React from 'react';
+import { ERROR_CATEGORIES, logAppError } from '../lib/errorHandler.js';
 
 export class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, message: '' };
+    this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError(error) {
-    return {
-      hasError: true,
-      message: error instanceof Error ? error.message : 'An unexpected error occurred.',
-    };
+  static getDerivedStateFromError() {
+    return { hasError: true };
   }
 
   componentDidCatch(error, info) {
-    console.error('UI ErrorBoundary caught:', error, info);
+    logAppError({
+      error,
+      category: ERROR_CATEGORIES.FRONTEND,
+      feature: 'error-boundary',
+      context: {
+        componentStack: String(info?.componentStack || '').slice(0, 160),
+      },
+    });
   }
+
+  handleRetry = () => {
+    this.setState({ hasError: false });
+  };
 
   render() {
     if (this.state.hasError) {
       return (
-        <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px', background: 'var(--bg-canvas)' }}>
-          <div className="surface-card" style={{ maxWidth: 480, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <h1 style={{ fontSize: '1.4rem' }}>Something went wrong</h1>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
-              We ran into an unexpected display error. Reloading usually resolves it.
+        <main className="ss-error-boundary-page">
+          <div className="surface-card ss-error-boundary-card" role="alert">
+            <h1>Something went wrong</h1>
+            <p>
+              We ran into an unexpected display issue. You can try loading this view again or return to the home page.
             </p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => window.location.assign('/')}
-            >
-              Return Home
-            </button>
+            <div className="ss-error-boundary-actions">
+              <button type="button" className="btn btn-primary" onClick={this.handleRetry}>
+                Try Again
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => window.location.assign('/')}
+              >
+                Return Home
+              </button>
+            </div>
           </div>
         </main>
       );

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ERROR_CATEGORIES, logAppError, toUserFriendlyError } from '../../lib/errorHandler.js';
 import {
   AlertCircle,
   BookmarkCheck,
@@ -228,15 +229,21 @@ export function StoryWorldPage() {
       }));
       return { ok: true, cached: false };
     } catch (err) {
+      logAppError({
+        error: err,
+        category: ERROR_CATEGORIES.AI_API,
+        feature: 'storyworld-load-asset',
+      });
+      const friendly = toUserFriendlyError(err, 'Illustration could not be generated.');
       setImageMap((prev) => ({
         ...prev,
         [assetId]: {
           status: 'error',
-          error: err?.message || 'Illustration could not be generated.',
+          error: friendly,
           paidKeyRequired: Boolean(err?.paidKeyRequired),
         },
       }));
-      return { ok: false, error: err?.message, paidKeyRequired: Boolean(err?.paidKeyRequired) };
+      return { ok: false, error: friendly, paidKeyRequired: Boolean(err?.paidKeyRequired) };
     }
   }, []);
 
@@ -346,7 +353,7 @@ export function StoryWorldPage() {
           await saveStoryToLibrary(user, story);
           refreshLibrary();
         } catch (saveErr) {
-          console.warn('Story generated but could not save to library:', saveErr?.message || saveErr);
+          logAppError({ error: saveErr, category: ERROR_CATEGORIES.DATABASE, feature: 'storyworld-save-library', level: 'warn' });
         }
       }
 
@@ -404,7 +411,12 @@ export function StoryWorldPage() {
         setNotice('Your illustrated AI story is ready!');
       }
     } catch (err) {
-      setGlobalError(err?.message || 'Could not generate your story right now. Please retry.');
+      logAppError({
+        error: err,
+        category: ERROR_CATEGORIES.AI_API,
+        feature: 'storyworld-generate',
+      });
+      setGlobalError(toUserFriendlyError(err, 'Could not generate your story right now. Please retry.'));
       setProgressSteps(INITIAL_PROGRESS_STEPS);
     } finally {
       setGenerating(false);
@@ -432,7 +444,12 @@ export function StoryWorldPage() {
       }
       setNotice(isGuestUser(user) ? 'Story removed from temporary session.' : 'Story deleted from your library.');
     } catch (err) {
-      setGlobalError(err?.message || 'Could not delete story right now.');
+      logAppError({
+        error: err,
+        category: ERROR_CATEGORIES.DATABASE,
+        feature: 'storyworld-delete',
+      });
+      setGlobalError(toUserFriendlyError(err, 'Could not delete story right now.'));
     }
   }
 
@@ -534,7 +551,12 @@ export function StoryWorldPage() {
           : `Saved "${vocabItem.word}" to your Vocabulary Deck!`,
       );
     } catch (err) {
-      setGlobalError(err?.message || 'Could not save vocabulary word right now.');
+      logAppError({
+        error: err,
+        category: ERROR_CATEGORIES.DATABASE,
+        feature: 'storyworld-save-vocab',
+      });
+      setGlobalError(toUserFriendlyError(err, 'Could not save vocabulary word right now.'));
     } finally {
       setSavingWord('');
     }
@@ -592,7 +614,12 @@ export function StoryWorldPage() {
         }).catch(() => {});
       }
     } catch (err) {
-      setGlobalError(err?.message || 'Could not generate reading feedback right now.');
+      logAppError({
+        error: err,
+        category: ERROR_CATEGORIES.AI_API,
+        feature: 'storyworld-summary-feedback',
+      });
+      setGlobalError(toUserFriendlyError(err, 'Could not generate reading feedback right now.'));
     } finally {
       setSummaryLoading(false);
     }

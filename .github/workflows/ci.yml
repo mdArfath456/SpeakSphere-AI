@@ -1,0 +1,131 @@
+name: SpeakSphere AI — CI Validation
+
+on:
+  push:
+    branches:
+      - main
+      - development
+      - 'feature/**'
+      - 'bugfix/**'
+  pull_request:
+    branches:
+      - main
+      - development
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Lint, Test, Security & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Verify no committed secrets or unsafe VITE_ env vars
+        run: |
+          set -euo pipefail
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vE '\.env\.example$'; then
+            echo "::error::Committed .env file detected. Remove it and rotate any exposed keys."
+            exit 1
+          fi
+          if grep -rnIE 'VITE_[A-Z0-9_]*(GEMINI|SECRET|PRIVATE|ADMIN_KEY|PASSWORD|SERVICE_ACCOUNT)' .env.example src/ 2>/dev/null; then
+            echo "::error::Private credential variable must never use the VITE_ frontend prefix."
+            exit 1
+          fi
+          for req_file in .env.example firebase-applet-config.json Dockerfile .dockerignore public/manifest.webmanifest public/sw.js public/offline.html; do
+            if [ ! -f "$req_file" ]; then
+              echo "::error::Required configuration file missing: $req_file"
+              exit 1
+            fi
+          done
+          for req_var in LSRW_GEMINI_API_KEY VOICE_GEMINI_API_KEY APP_URL NODE_ENV; do
+            if ! grep -q "^${req_var}=" .env.example; then
+              echo "::error::Required environment variable missing from .env.example: $req_var"
+              exit 1
+            fi
+          done
+
+      - name: Lint & backend syntax check
+        run: |
+          set -euo pipefail
+          npm run lint
+          find server -name '*.js' ! -name '*.test.js' -print0 | xargs -0 -n1 node --check
+
+      - name: Run unit & integration tests
+        run: node --test server/**/*.test.js src/lib/*.test.js
+
+      - name: Build production frontend
+        run: npm run build
+        env:
+          NODE_ENV: production
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || '' }}
+
+      - name: Verify production build artifacts
+        run: |
+          set -euo pipefail
+          for artifact in dist/index.html dist/sw.js dist/offline.html dist/manifest.webmanifest; do
+            if [ ! -s "$artifact" ]; then
+              echo "::error::Expected build artifact missing or empty: $artifact"
+              exit 1
+            fi
+          done
+          ls -lh dist/index.html dist/sw.js dist/offline.html dist/manifest.webmanifest
+
+      - name: Smoke-test production backend startup & /api/health
+        run: |
+          set -euo pipefail
+          PORT=3099 NODE_ENV=production node server.js > /tmp/ss-ci-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 15); do
+            STATUS=$(curl --silent --output /tmp/ci-health.json --write-out "%{http_code}" --max-time 5 http://127.0.0.1:3099/api/health || true)
+            if [ "$STATUS" = "200" ] && grep -q '"ok":true' /tmp/ci-health.json; then
+              echo "Backend startup smoke test passed on attempt ${attempt} (HTTP 200)."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Backend failed startup smoke test."
+          cat /tmp/ss-ci-server.log
+          exit 1
+
+      - name: Dependency vulnerability check (advisory)
+        continue-on-error: true
+        run: bun audit || echo "::warning::Review dependency audit warnings above."
+
+      - name: Publish CI Summary
+        if: always()
+        run: |
+          echo "### SpeakSphere AI CI Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch/Ref: \`${{ github.ref }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Event: \`${{ github.event_name }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Status: **${{ job.status }}**" >> "$GITHUB_STEP_SUMMARY"

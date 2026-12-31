@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { ERROR_CATEGORIES, logAppError, toUserFriendlyError } from '../lib/errorHandler.js';
 import { markOnboardingCompletedLocally } from '../lib/authRedirect.js';
 import { SUPPORTED_LANGUAGES } from '../lib/lsrwEngine.js';
 
@@ -116,8 +117,9 @@ export function OnboardingPage() {
         onboardingComplete: true,
       });
       navigate(getHomePath(), { replace: true });
-    } catch {
-      setError('Could not save your preferences right now. Please retry.');
+    } catch (err) {
+      logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'onboarding-save' });
+      setError(toUserFriendlyError(err, 'Could not save your preferences right now. Please retry.', { category: ERROR_CATEGORIES.DATABASE }));
     } finally {
       setSaving(false);
     }

@@ -63,9 +63,12 @@ export function requestTutorCoaching(payload) {
  * Checks whether the protected backend AI service and auth verifier are ready.
  */
 export async function checkAiBackendHealth() {
-  const res = await fetch(buildApiUrl('/api/health'));
+  const { fetchWithTimeout } = await import('../lib/errorHandler.js');
+  const res = await fetchWithTimeout(buildApiUrl('/api/health'), { method: 'GET', cache: 'no-store' }, 8000);
   if (!res.ok) {
-    throw new Error('Could not reach the SpeakSphere AI backend.');
+    const err = new Error('Could not reach the SpeakSphere AI backend.');
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }

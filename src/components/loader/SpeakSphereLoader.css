@@ -236,11 +236,25 @@
 }
 
 .ss-offline-waiting {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   margin: 2px 0 0;
   font-family: var(--font-body, 'DM Sans', system-ui, sans-serif);
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--ss-loader-text);
+}
+
+.ss-offline-circular-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid rgba(99, 91, 255, 0.2);
+  border-top-color: var(--ss-loader-primary);
+  animation: ssOrbitSlow 0.95s linear infinite;
+  flex-shrink: 0;
 }
 
 .ss-offline-actions {

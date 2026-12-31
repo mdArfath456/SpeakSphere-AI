@@ -30,6 +30,14 @@ import {
   clearUserScopedBrowserCaches,
   normalizeSkillProfile,
 } from '../lib/progressStats.js';
+import {
+  ERROR_CATEGORIES,
+  ERROR_SEVERITIES,
+  classifyAppError,
+  classifyAuthError,
+  fetchWithTimeout,
+  logAppError,
+} from '../lib/errorHandler.js';
 
 const AuthContext = createContext(null);
 
@@ -90,32 +98,7 @@ function buildInitialSkillDoc(uid) {
 }
 
 function formatAuthError(err, fallback) {
-  switch (err?.code) {
-    case 'auth/email-already-in-use':
-      return 'This email is already registered. Please switch to Sign In or continue with Google instead.';
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-    case 'auth/user-not-found':
-      return 'Incorrect email or password. If you signed up with Google, use Continue with Google above.';
-    case 'auth/account-exists-with-different-credential':
-      return 'An account already exists with this email using a different sign-in method. Please use Google or your original sign-in option.';
-    case 'auth/weak-password':
-      return 'Please choose a stronger password with at least 6 characters.';
-    case 'auth/invalid-email':
-      return 'Please enter a valid email address.';
-    case 'auth/too-many-requests':
-      return 'Too many attempts. Please wait a minute and try again.';
-    case 'auth/popup-closed-by-user':
-      return 'Sign-in window was closed before completing login.';
-    case 'auth/popup-blocked':
-      return 'The sign-in popup was blocked by your browser. Please allow popups for this site and retry.';
-    case 'auth/network-request-failed':
-      return 'Network error while connecting to authentication. Please check your connection and retry.';
-    case 'auth/operation-not-allowed':
-      return 'Email/Password sign-in is not yet enabled in the Firebase Console. Please enable it under Authentication > Sign-in method or continue with Google.';
-    default:
-      return fallback;
-  }
+  return classifyAuthError(err, fallback);
 }
 
 export function AuthProvider({ children }) {
@@ -128,19 +111,30 @@ export function AuthProvider({ children }) {
   const [skillProfileError, setSkillProfileError] = useState('');
   const [authError, setAuthError] = useState('');
   const [authErrorCode, setAuthErrorCode] = useState('');
+  const [authErrorSeverity, setAuthErrorSeverity] = useState(ERROR_SEVERITIES.ERROR);
   const inFlightLoadsRef = useRef(new Map());
   const activeUidRef = useRef('');
   const guestActiveRef = useRef(false);
   const syncedMetadataUidsRef = useRef(new Set());
 
   const requestGuestSessionFromServer = useCallback(async () => {
-    const resp = await fetch(buildApiUrl('/api/guest/session'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    });
+    const resp = await fetchWithTimeout(
+      buildApiUrl('/api/guest/session'),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      },
+      12_000,
+    );
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok || !data?.token || !data?.uid) {
-      throw new Error(data?.error || 'Could not start Guest Mode right now. Please try again.');
+      const classified = classifyAppError(
+        { message: data?.error, status: resp.status },
+        { category: ERROR_CATEGORIES.AUTH, status: resp.status, fallback: 'Could not start Guest Mode right now. Please try again.' },
+      );
+      const err = new Error(classified.message);
+      err.status = resp.status;
+      throw err;
     }
     return setGuestSession(data);
   }, []);
@@ -387,7 +381,12 @@ export function AuthProvider({ children }) {
         try {
           await loadUserRecords(firebaseUser);
         } catch (err) {
-          console.error('Profile load failed:', err?.message || err);
+          logAppError({
+            error: err,
+            category: ERROR_CATEGORIES.DATABASE,
+            feature: 'auth-profile-load',
+            level: 'warn',
+          });
         } finally {
           if (mounted) {
             setAuthReady(true);
@@ -405,6 +404,7 @@ export function AuthProvider({ children }) {
   async function signInWithGoogle() {
     setAuthError('');
     setAuthErrorCode('');
+    setAuthErrorSeverity(ERROR_SEVERITIES.ERROR);
     setProfileError('');
     setSkillProfileError('');
     try {
@@ -422,25 +422,41 @@ export function AuthProvider({ children }) {
       await loadUserRecords(result.user);
       return result.user;
     } catch (err) {
-      const message = formatAuthError(err, 'Unable to sign in with Google right now. Please try again.');
-      setAuthErrorCode(err?.code || '');
-      setAuthError(message);
-      throw new Error(message);
+      const info = formatAuthError(err, 'Unable to sign in with Google right now. Please try again.');
+      if (info.shouldLog) {
+        logAppError({ error: err, category: info.category, feature: 'google-signin', level: 'warn' });
+      }
+      setAuthErrorCode(info.code || '');
+      setAuthErrorSeverity(info.severity || ERROR_SEVERITIES.ERROR);
+      setAuthError(info.message);
+      const out = new Error(info.message);
+      out.code = info.code;
+      out.severity = info.severity;
+      throw out;
     }
   }
 
   async function registerWithEmail(name, email, password) {
     setAuthError('');
     setAuthErrorCode('');
+    setAuthErrorSeverity(ERROR_SEVERITIES.ERROR);
     setProfileError('');
     setSkillProfileError('');
     try {
       await authPersistenceReady;
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       if (name.trim()) {
-        await updateProfile(cred.user, { displayName: name.trim().slice(0, 100) });
+        await updateProfile(cred.user, { displayName: name.trim().slice(0, 100) }).catch((err) => {
+          logAppError({ error: err, category: ERROR_CATEGORIES.AUTH, feature: 'register-display-name', level: 'warn' });
+        });
       }
-      await sendEmailVerification(cred.user);
+      let verificationSent = true;
+      try {
+        await sendEmailVerification(cred.user);
+      } catch (verifyErr) {
+        verificationSent = false;
+        logAppError({ error: verifyErr, category: ERROR_CATEGORIES.AUTH, feature: 'register-email-verify', level: 'warn' });
+      }
       clearUserScopedBrowserCaches();
       guestActiveRef.current = false;
       clearGuestSession();
@@ -449,18 +465,26 @@ export function AuthProvider({ children }) {
       setProfile(null);
       setSkillProfile(null);
       await loadUserRecords(cred.user).catch(() => {});
-      return cred.user;
+      return { user: cred.user, verificationSent };
     } catch (err) {
-      const message = formatAuthError(err, 'Could not create your account right now. Please try again.');
-      setAuthErrorCode(err?.code || '');
-      setAuthError(message);
-      throw new Error(message);
+      const info = formatAuthError(err, 'Could not create your account right now. Please try again.');
+      if (info.shouldLog) {
+        logAppError({ error: err, category: info.category, feature: 'email-register', level: 'warn' });
+      }
+      setAuthErrorCode(info.code || '');
+      setAuthErrorSeverity(info.severity || ERROR_SEVERITIES.ERROR);
+      setAuthError(info.message);
+      const out = new Error(info.message);
+      out.code = info.code;
+      out.severity = info.severity;
+      throw out;
     }
   }
 
   async function signInWithEmail(email, password) {
     setAuthError('');
     setAuthErrorCode('');
+    setAuthErrorSeverity(ERROR_SEVERITIES.ERROR);
     setProfileError('');
     setSkillProfileError('');
     try {
@@ -478,16 +502,24 @@ export function AuthProvider({ children }) {
       await loadUserRecords(cred.user);
       return cred.user;
     } catch (err) {
-      const message = formatAuthError(err, 'Invalid email or password. Please try again.');
-      setAuthErrorCode(err?.code || '');
-      setAuthError(message);
-      throw new Error(message);
+      const info = formatAuthError(err, 'Incorrect email or password. Please try again.');
+      if (info.shouldLog) {
+        logAppError({ error: err, category: info.category, feature: 'email-signin', level: 'warn' });
+      }
+      setAuthErrorCode(info.code || '');
+      setAuthErrorSeverity(info.severity || ERROR_SEVERITIES.ERROR);
+      setAuthError(info.message);
+      const out = new Error(info.message);
+      out.code = info.code;
+      out.severity = info.severity;
+      throw out;
     }
   }
 
   async function continueAsGuest() {
     setAuthError('');
     setAuthErrorCode('');
+    setAuthErrorSeverity(ERROR_SEVERITIES.ERROR);
     setProfileError('');
     setSkillProfileError('');
     try {
@@ -521,22 +553,32 @@ export function AuthProvider({ children }) {
       setAuthReady(true);
       return guestUser;
     } catch (err) {
-      const message = err?.message || 'Could not start Guest Mode right now. Please try again.';
-      setAuthError(message);
-      throw new Error(message);
+      const classified = classifyAppError(err, {
+        category: ERROR_CATEGORIES.AUTH,
+        fallback: 'Could not start Guest Mode right now. Please try again.',
+      });
+      logAppError({ error: err, category: classified.category, feature: 'guest-signin', level: 'warn' });
+      setAuthErrorSeverity(classified.severity);
+      setAuthError(classified.message);
+      throw new Error(classified.message);
     }
   }
 
   async function requestPasswordReset(email) {
     setAuthError('');
     setAuthErrorCode('');
+    setAuthErrorSeverity(ERROR_SEVERITIES.ERROR);
     try {
       await sendPasswordResetEmail(auth, email);
     } catch (err) {
-      const message = formatAuthError(err, 'Could not send password reset email. Please check the address and retry.');
-      setAuthErrorCode(err?.code || '');
-      setAuthError(message);
-      throw new Error(message);
+      const info = formatAuthError(err, 'Could not send password reset email. Please check the address and retry.');
+      if (info.shouldLog) {
+        logAppError({ error: err, category: info.category, feature: 'password-reset', level: 'warn' });
+      }
+      setAuthErrorCode(info.code || '');
+      setAuthErrorSeverity(info.severity || ERROR_SEVERITIES.ERROR);
+      setAuthError(info.message);
+      throw new Error(info.message);
     }
   }
 
@@ -549,10 +591,15 @@ export function AuthProvider({ children }) {
     activeUidRef.current = '';
     setAuthError('');
     setAuthErrorCode('');
+    setAuthErrorSeverity(ERROR_SEVERITIES.ERROR);
     setProfileError('');
     setSkillProfileError('');
     if (!wasGuest || auth.currentUser) {
-      await signOut(auth);
+      try {
+        await signOut(auth);
+      } catch (err) {
+        logAppError({ error: err, category: ERROR_CATEGORIES.AUTH, feature: 'logout', level: 'warn' });
+      }
     }
     setUser(null);
     setProfile(null);
@@ -655,6 +702,7 @@ export function AuthProvider({ children }) {
         profileError,
         authError,
         authErrorCode,
+        authErrorSeverity,
         signInWithGoogle,
         registerWithEmail,
         signInWithEmail,
@@ -668,6 +716,7 @@ export function AuthProvider({ children }) {
         getHomePath,
         setAuthError,
         setAuthErrorCode,
+        setAuthErrorSeverity,
       }}
     >
       {children}

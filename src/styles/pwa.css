@@ -1,4 +1,4 @@
-/* SpeakSphere AI — Compact One-Click PWA Install Popup & Offline Notice */
+/* SpeakSphere AI — Public Homepage PWA Install Card & Backend Notice */
 @keyframes pwaSlideUp {
   from {
     opacity: 0;
@@ -6,33 +6,75 @@
   }
   to {
     opacity: 1;
-    transform: none;
+    transform: translateY(0) scale(1);
   }
 }
 
 .pwa-install-card {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 9000;
-  width: min(372px, calc(100vw - 24px));
-  padding: 16px;
-  border-radius: var(--radius-xl);
+  left: calc(24px + env(safe-area-inset-left, 0px));
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 88;
+  width: min(352px, calc(100vw - 48px));
+  padding: 16px 16px 15px;
+  border-radius: 18px;
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(99, 91, 255, 0.2);
-  box-shadow: 0 20px 44px -14px rgba(23, 32, 51, 0.2), 0 4px 14px rgba(99, 91, 255, 0.12);
+  border: 1px solid rgba(217, 214, 255, 0.95);
+  box-shadow:
+    0 18px 40px -14px rgba(99, 91, 255, 0.2),
+    0 6px 18px -6px rgba(23, 32, 51, 0.08),
+    0 0 0 1px rgba(255, 255, 255, 0.7) inset;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  animation: pwaSlideUp 220ms var(--ease-out) backwards;
+  gap: 12px;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition: opacity 200ms ease, transform 200ms var(--ease-out);
+  animation: pwaSlideUp 320ms var(--ease-out) backwards;
+}
+
+.pwa-install-card.is-exiting {
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+  pointer-events: none;
+}
+
+.pwa-close-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  background: rgba(248, 250, 252, 0.96);
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.pwa-close-btn:hover {
+  background: #ede9fe;
+  border-color: rgba(99, 91, 255, 0.45);
+  color: #3730a3;
+}
+
+.pwa-close-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .pwa-install-head {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  padding-right: 22px;
 }
 
 .pwa-app-icon-wrap {
@@ -49,23 +91,36 @@
 }
 
 .pwa-install-title {
+  margin: 0;
   font-family: var(--font-display);
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.25;
 }
 
 .pwa-install-desc {
-  font-size: 0.84rem;
+  margin: 0;
+  font-size: 0.83rem;
   color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.pwa-install-guide {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--primary-tint);
+  border: 1px solid var(--primary-border);
+  font-size: 0.8rem;
+  color: var(--text-primary);
   line-height: 1.45;
 }
 
 .pwa-install-status {
   margin: 0;
   font-size: 0.78rem;
-  color: var(--text-subtle);
+  color: var(--text-secondary);
   line-height: 1.4;
 }
 
@@ -75,18 +130,22 @@
   gap: 10px;
 }
 
-.pwa-install-actions .btn {
-  flex: 1;
+.pwa-install-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 
 .pwa-install-actions .btn:disabled {
-  opacity: 0.55;
+  opacity: 0.6;
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
 }
 
-/* Subtle Offline Banner */
+/* Subtle Backend-Unavailable Banner */
 .pwa-offline-banner {
   position: fixed;
   left: 50%;
@@ -106,12 +165,20 @@
   box-shadow: 0 10px 24px rgba(15, 23, 42, 0.24);
 }
 
-@media (max-width: 640px) {
+/* Position above Floating Live Voice Tutor on narrow mobile viewports */
+@media (max-width: 780px) {
   .pwa-install-card {
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    bottom: calc(104px + env(safe-area-inset-bottom, 0px));
     width: auto;
-    padding: 15px;
+    padding: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pwa-install-card {
+    animation: none !important;
+    transition: none !important;
   }
 }

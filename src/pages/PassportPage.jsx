@@ -19,6 +19,7 @@ import { getGuestActivities, isGuestUser } from '../lib/guestSession.js';
 import { detectLearningGaps, levelToCefrEstimate } from '../lib/lsrwEngine.js';
 import { evaluatePassportBadges } from '../lib/passportBadges.js';
 import { computeDashboardMetrics, normalizeSkillProfile } from '../lib/progressStats.js';
+import { ERROR_CATEGORIES, logAppError, toUserFriendlyError } from '../lib/errorHandler.js';
 import './PassportPage.css';
 
 export function PassportPage() {
@@ -27,52 +28,43 @@ export function PassportPage() {
   const [loadingActivities, setLoadingActivities] = useState(Boolean(user?.uid));
   const [activitiesError, setActivitiesError] = useState('');
 
-  useEffect(() => {
-    let cancelled = false;
-    async function loadActivities() {
-      if (!user?.uid) {
-        if (!cancelled) {
-          setActivities([]);
-          setLoadingActivities(false);
-          setActivitiesError('');
-        }
-        return;
-      }
-      if (isGuestUser(user)) {
-        if (!cancelled) {
-          setActivities(getGuestActivities().slice(0, 100));
-          setLoadingActivities(false);
-          setActivitiesError('');
-        }
-        return;
-      }
-      setLoadingActivities(true);
+  const loadActivities = React.useCallback(async () => {
+    if (!user?.uid) {
+      setActivities([]);
+      setLoadingActivities(false);
       setActivitiesError('');
-      try {
-        const q = query(collection(db, 'dailyActivities'), where('ownerId', '==', user.uid), limit(100));
-        const snap = await getDocs(q);
-        if (cancelled) return;
-        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        rows.sort((a, b) => {
-          const ta = a.createdAt?.toMillis?.() || (Date.parse(a.createdAt) || 0);
-          const tb = b.createdAt?.toMillis?.() || (Date.parse(b.createdAt) || 0);
-          return tb - ta;
-        });
-        setActivities(rows);
-      } catch {
-        if (!cancelled) {
-          setActivities([]);
-          setActivitiesError('Could not load practice history right now.');
-        }
-      } finally {
-        if (!cancelled) setLoadingActivities(false);
-      }
+      return;
     }
+    if (isGuestUser(user)) {
+      setActivities(getGuestActivities().slice(0, 100));
+      setLoadingActivities(false);
+      setActivitiesError('');
+      return;
+    }
+    setLoadingActivities(true);
+    setActivitiesError('');
+    try {
+      const q = query(collection(db, 'dailyActivities'), where('ownerId', '==', user.uid), limit(100));
+      const snap = await getDocs(q);
+      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      rows.sort((a, b) => {
+        const ta = a.createdAt?.toMillis?.() || (Date.parse(a.createdAt) || 0);
+        const tb = b.createdAt?.toMillis?.() || (Date.parse(b.createdAt) || 0);
+        return tb - ta;
+      });
+      setActivities(rows);
+    } catch (err) {
+      logAppError({ error: err, category: ERROR_CATEGORIES.DATABASE, feature: 'passport-load-activities' });
+      setActivities([]);
+      setActivitiesError(toUserFriendlyError(err, 'Could not load practice history right now.', { category: ERROR_CATEGORIES.DATABASE }));
+    } finally {
+      setLoadingActivities(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
     loadActivities();
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.uid]);
+  }, [loadActivities]);
 
   const safeSkills = useMemo(() => normalizeSkillProfile(skillProfile, user?.uid), [skillProfile, user?.uid]);
   const analysis = useMemo(() => detectLearningGaps(safeSkills), [safeSkills]);
@@ -230,7 +222,14 @@ export function PassportPage() {
               Open Daily Missions
             </Link>
           </div>
-          {activitiesError && <div className="alert alert-error">{activitiesError}</div>}
+          {activitiesError && (
+            <div className="alert alert-error" role="alert" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span>{activitiesError}</span>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={loadActivities}>
+                Retry
+              </button>
+            </div>
+          )}
           {loadingActivities ? (
             <div className="empty-state">Loading your practice history...</div>
           ) : recentHistory.length === 0 ? (

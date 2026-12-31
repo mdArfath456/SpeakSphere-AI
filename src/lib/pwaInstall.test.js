@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import {
   detectPWAPlatform,
   getInstallActionState,
-  isAdminAccount,
   isExcludedInstallPath,
-  isNormalLearner,
+  isPublicHomePath,
   shouldShowInstallPopup,
 } from './pwaInstall.js';
 
@@ -28,25 +27,20 @@ test('detectPWAPlatform identifies iOS (including iPadOS), Android, and Desktop'
   );
 });
 
-test('shouldShowInstallPopup shows for normal learners and hides for logged-out users, admins, and installed mode', () => {
+test('shouldShowInstallPopup shows strictly on the public homepage for logged-out visitors', () => {
   const student = { uid: 'u1', email: 'learner@example.com' };
-  const studentProfile = { role: 'student', email: 'learner@example.com' };
-  const learnerProfile = { role: 'learner', email: 'learner@example.com' };
   const masterAdmin = { uid: 'a1', email: 'arfath12356@gmail.com' };
-  const masterProfile = { role: 'super_admin', email: 'arfath12356@gmail.com' };
+  const guest = { uid: 'guest_1', isGuest: true };
 
-  assert.equal(isNormalLearner({ user: student, profile: studentProfile }), true);
-  assert.equal(isNormalLearner({ user: student, profile: learnerProfile }), true);
-
+  // Eligible logged-out visitor on public homepage
   assert.equal(
     shouldShowInstallPopup({
       authReady: true,
       profileLoading: false,
-      user: student,
-      profile: studentProfile,
-      pathname: '/student',
+      user: null,
+      pathname: '/',
       isInstalled: false,
-      closedForPageView: false,
+      dismissedForSession: false,
     }),
     true,
   );
@@ -54,48 +48,55 @@ test('shouldShowInstallPopup shows for normal learners and hides for logged-out 
     shouldShowInstallPopup({
       authReady: true,
       profileLoading: false,
-      user: student,
-      profile: learnerProfile,
-      pathname: '/learner',
+      user: null,
+      pathname: '/?utm=test',
       isInstalled: false,
-      closedForPageView: false,
+      dismissedForSession: false,
     }),
     true,
   );
 
-  assert.equal(shouldShowInstallPopup({ authReady: false, user: student, profile: studentProfile, pathname: '/student' }), false);
-  assert.equal(shouldShowInstallPopup({ authReady: true, profileLoading: true, user: student, profile: studentProfile, pathname: '/student' }), false);
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: null, profile: null, pathname: '/student' }), false);
+  // Hidden while auth is loading
+  assert.equal(shouldShowInstallPopup({ authReady: false, user: null, pathname: '/' }), false);
+  assert.equal(shouldShowInstallPopup({ authReady: true, profileLoading: true, user: null, pathname: '/' }), false);
 
-  assert.equal(isAdminAccount({ user: masterAdmin, profile: masterProfile }), true);
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: masterAdmin, profile: masterProfile, pathname: '/student' }), false);
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: { uid: 'guest_1', isGuest: true }, profile: { role: 'guest', isGuest: true }, pathname: '/student' }), false);
+  // Hidden for all logged-in / guest / admin users (even if path is '/')
+  assert.equal(shouldShowInstallPopup({ authReady: true, user: student, pathname: '/' }), false);
+  assert.equal(shouldShowInstallPopup({ authReady: true, user: student, pathname: '/student' }), false);
+  assert.equal(shouldShowInstallPopup({ authReady: true, user: masterAdmin, pathname: '/super-admin' }), false);
+  assert.equal(shouldShowInstallPopup({ authReady: true, user: guest, pathname: '/student' }), false);
 
-  assert.equal(isExcludedInstallPath('/'), true);
+  // Hidden on all non-homepage routes even when logged out
+  assert.equal(isPublicHomePath('/'), true);
+  assert.equal(isExcludedInstallPath('/'), false);
   assert.equal(isExcludedInstallPath('/login'), true);
-  assert.equal(isExcludedInstallPath('/onboarding'), true);
+  assert.equal(isExcludedInstallPath('/student'), true);
   assert.equal(isExcludedInstallPath('/super-admin'), true);
-  assert.equal(isExcludedInstallPath('/student'), false);
-  assert.equal(isExcludedInstallPath('/learner'), false);
+  assert.equal(shouldShowInstallPopup({ authReady: true, user: null, pathname: '/login' }), false);
 
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: student, profile: studentProfile, pathname: '/student', isInstalled: true }), false);
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: student, profile: studentProfile, pathname: '/student', closedForPageView: true }), false);
+  // Hidden when already installed or dismissed for the session
+  assert.equal(shouldShowInstallPopup({ authReady: true, user: null, pathname: '/', isInstalled: true }), false);
+  assert.equal(shouldShowInstallPopup({ authReady: true, user: null, pathname: '/', dismissedForSession: true }), false);
 });
 
-test('getInstallActionState enables one-click native install only when beforeinstallprompt is captured', () => {
+test('getInstallActionState enables native prompt when captured and offers menu guidance otherwise', () => {
   const ready = getInstallActionState({ canPromptNative: true, isIOS: false, isPrompting: false });
   assert.equal(ready.disabled, false);
+  assert.equal(ready.mode, 'native');
   assert.equal(ready.unsupportedMessage, '');
 
   const prompting = getInstallActionState({ canPromptNative: true, isIOS: false, isPrompting: true });
   assert.equal(prompting.disabled, true);
-  assert.equal(prompting.unsupportedMessage, '');
+  assert.equal(prompting.mode, 'native');
 
   const ios = getInstallActionState({ canPromptNative: false, isIOS: true, isPrompting: false });
-  assert.equal(ios.disabled, true);
-  assert.match(ios.unsupportedMessage, /iOS Safari/i);
+  assert.equal(ios.disabled, false);
+  assert.equal(ios.mode, 'guide');
+  assert.match(ios.unsupportedMessage, /Safari/i);
+  assert.match(ios.unsupportedMessage, /Home Screen/i);
 
   const unsupported = getInstallActionState({ canPromptNative: false, isIOS: false, isPrompting: false });
-  assert.equal(unsupported.disabled, true);
-  assert.match(unsupported.unsupportedMessage, /unsupported/i);
+  assert.equal(unsupported.disabled, false);
+  assert.equal(unsupported.mode, 'guide');
+  assert.match(unsupported.unsupportedMessage, /browser menu/i);
 });
