@@ -197,7 +197,7 @@ export function AppShell({ title, children }) {
   const isGuest = Boolean(authIsGuest || profile?.isGuest || profile?.role === 'guest');
   const role = isGuest ? 'guest' : (profile?.role || 'student');
   const roleLabel = isGuest ? 'Guest Mode' : (role === 'super_admin' ? 'Admin' : ROLE_META[role]?.label || 'Learner');
-  const displayName = isGuest ? 'Guest Explorer' : (profile?.displayName || 'Learner');
+  const displayName = isGuest ? 'Guest Learner' : (profile?.displayName || 'Learner');
   const groups = getNavGroups(role);
   const homePath = getHomePath();
 

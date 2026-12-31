@@ -278,7 +278,8 @@ export function LiveVoiceTutorPage() {
               Microphone: <strong>{micPermission === 'granted' ? 'Allowed' : micPermission === 'denied' ? 'Blocked' : 'Prompt on start'}</strong>
               {activeModel ? ` · ${activeModel}` : ''}
               {transportLabel ? ` · ${transportLabel}` : ''}
-              {' · '}16 kHz PCM / 24 kHz native audio
+              <br />
+              16 kHz PCM / 24 kHz native audio
             </div>
           </div>
         </section>

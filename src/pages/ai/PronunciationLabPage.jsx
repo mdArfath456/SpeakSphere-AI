@@ -8,6 +8,7 @@ import { callAiEndpoint } from '../../lib/apiClient.js';
 import { computeWordMatchReport, formatShortDate } from '../../lib/learningLabs.js';
 import { transcribeAudioBlob } from '../../services/aiConversationService.js';
 import { createVoicePlayer } from '../../services/textToSpeechService.js';
+import { isGuestUser } from '../../lib/guestSession.js';
 import { loadPronunciationHistory, logVerifiedActivity } from '../../services/learningLabService.js';
 
 export function PronunciationLabPage() {
@@ -140,7 +141,7 @@ export function PronunciationLabPage() {
       });
       setResult(data);
 
-      if (user?.emailVerified) {
+      if (user?.emailVerified || isGuestUser(user)) {
         await logVerifiedActivity(user, {
           skill: 'speaking',
           title: `Pronunciation: ${customSentence.trim() ? 'Custom sentence' : drill.focus}`.slice(0, 140),

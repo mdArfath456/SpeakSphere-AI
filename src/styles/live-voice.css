@@ -333,7 +333,8 @@
   font-size: 0.78rem;
   color: var(--text-secondary);
   text-align: center;
-  line-height: 1.45;
+  line-height: 1.5;
+  text-wrap: balance;
 }
 
 /* Transcript Panel */

@@ -69,7 +69,7 @@ export function PassportPage() {
             <span className="meta-sep">·</span>
             <span>{profile?.streakDays || 1}-Day Learning Streak</span>
             <span className="meta-sep">·</span>
-            <span>{profile?.xp || 50} XP Earned</span>
+            <span>{profile?.xp ?? 0} XP Earned</span>
             <span className="meta-sep">·</span>
             <span>Strongest Skill: {analysis.strongestSkill}</span>
           </div>

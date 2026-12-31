@@ -4,6 +4,7 @@ import { Languages, RefreshCw, Sparkles } from 'lucide-react';
 import { AppShell } from '../../components/AppShell.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { SUPPORTED_LANGUAGES } from '../../lib/lsrwEngine.js';
+import { isGuestUser } from '../../lib/guestSession.js';
 import { DIFFICULTY_MODES, EDUCATION_STAGES, resolveEducationStage } from '../../lib/questionEngine.js';
 import {
   fetchOrGenerateLsrwActivity,
@@ -127,7 +128,7 @@ export function WritingModule() {
       });
 
       const firstFix = data.corrections?.[0];
-      if (user?.emailVerified && firstFix?.original && firstFix?.suggested) {
+      if ((user?.emailVerified || isGuestUser(user)) && firstFix?.original && firstFix?.suggested) {
         recordMistakeEntry(user, {
           category: writingType,
           original: firstFix.original,

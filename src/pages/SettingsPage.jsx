@@ -16,6 +16,12 @@ export function SettingsPage() {
   const [statusError, setStatusError] = useState('');
 
   useEffect(() => {
+    if (profile?.preferredLanguage) {
+      setLanguage(profile.preferredLanguage);
+    }
+  }, [profile?.preferredLanguage]);
+
+  useEffect(() => {
     let active = true;
     fetchAgentStatus({ verifyModel: true })
       .then((data) => {

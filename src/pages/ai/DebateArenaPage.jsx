@@ -5,6 +5,7 @@ import { AppShell } from '../../components/AppShell.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { db } from '../../firebase/config.js';
 import { DEBATE_TOPICS } from '../../data/curriculum.js';
+import { isGuestUser } from '../../lib/guestSession.js';
 import { callAiEndpoint } from '../../lib/apiClient.js';
 import { resolveEducationStage } from '../../lib/questionEngine.js';
 import {
@@ -117,7 +118,7 @@ export function DebateArenaPage() {
       setTurns((prev) => [...prev, { userArgument: argument.trim(), stance, ai: data }]);
       setArgument('');
 
-      if (user?.emailVerified) {
+      if (user?.emailVerified || isGuestUser(user)) {
         await saveAiConversationLog(user, {
           mode: 'debate',
           title: `${topic} (${stance})`.slice(0, 150),

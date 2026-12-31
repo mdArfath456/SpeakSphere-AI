@@ -4,6 +4,7 @@ import { History, Languages, Mic, Send, Square, Volume2 } from 'lucide-react';
 import { AppShell } from '../../components/AppShell.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { SUPPORTED_LANGUAGES } from '../../lib/lsrwEngine.js';
+import { isGuestUser } from '../../lib/guestSession.js';
 import { callAiEndpoint } from '../../lib/apiClient.js';
 import { buildStudentContextSnapshot, formatShortDate } from '../../lib/learningLabs.js';
 import { createAudioRecorder } from '../../services/speechRecognitionService.js';
@@ -31,7 +32,7 @@ export function AITutorPage() {
   const location = useLocation();
   const preseeded = location.state?.practiceMistake;
 
-  const [language, setLanguage] = useState(profile?.preferredLanguage || 'Telugu');
+  const [language, setLanguage] = useState(profile?.preferredLanguage || 'English');
   const [explainInMyLanguage, setExplainInMyLanguage] = useState(true);
   const [topic, setTopic] = useState('Grammar & Sentence Correction');
   const [input, setInput] = useState(
@@ -173,7 +174,7 @@ export function AITutorPage() {
       }
       setMessages((prev) => [...prev, { role: 'assistant', ...data }]);
 
-      if (user && user.emailVerified) {
+      if (user?.emailVerified || isGuestUser(user)) {
         await saveAiConversationLog(user, {
           mode: 'tutor',
           title: trimmed.slice(0, 80),

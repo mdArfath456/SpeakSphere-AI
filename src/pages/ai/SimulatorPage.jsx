@@ -4,6 +4,7 @@ import { AppShell } from '../../components/AppShell.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { CONVERSATION_PERSONALITIES, SIMULATOR_SCENARIOS_FULL } from '../../data/curriculumEngine.js';
 import { PROFICIENCY_LEVELS } from '../../lib/lsrwEngine.js';
+import { isGuestUser } from '../../lib/guestSession.js';
 import { callAiEndpoint } from '../../lib/apiClient.js';
 import { createAudioRecorder } from '../../services/speechRecognitionService.js';
 import { transcribeAudioBlob } from '../../services/aiConversationService.js';
@@ -190,7 +191,7 @@ export function SimulatorPage() {
       });
       setMessages((prev) => [...prev, { role: 'assistant', ...data }]);
 
-      if (user && user.emailVerified) {
+      if (user?.emailVerified || isGuestUser(user)) {
         await saveAiConversationLog(user, {
           mode: 'simulator',
           title: `${scenario.label} (${personality})`,
@@ -234,7 +235,7 @@ export function SimulatorPage() {
       });
       setEvaluation(result);
 
-      if (user && user.emailVerified && typeof result.overallScore === 'number') {
+      if ((user?.emailVerified || isGuestUser(user)) && typeof result.overallScore === 'number') {
         await logVerifiedActivity(user, {
           skill: 'speaking',
           title: `Roleplay: ${scenario.label}`,
@@ -249,7 +250,7 @@ export function SimulatorPage() {
           weight: 0.2,
         });
         await awardVerifiedXp({
-          currentXp: profile?.xp || 0,
+          currentXp: profile?.xp ?? 0,
           deltaXp: result.overallScore >= 70 ? 45 : 25,
           updateUserProfile,
         });
