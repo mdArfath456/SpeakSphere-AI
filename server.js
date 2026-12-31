@@ -294,6 +294,8 @@ const allowedOrigins = parseAllowedOrigins(
   process.env.FRONTEND_URL,
   process.env.CORS_ALLOWED_ORIGINS,
   process.env.APP_URL,
+  'https://speak-sphere-ai.vercel.app',
+  'https://speaksphere-ai.onrender.com',
   'http://localhost:3000',
   'http://localhost:5173',
   'http://127.0.0.1:3000',
