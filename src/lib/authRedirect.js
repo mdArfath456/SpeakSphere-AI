@@ -3,14 +3,29 @@ import { isGuestUid } from './guestSession.js';
 
 export const MASTER_ADMIN_EMAIL = 'arfath12356@gmail.com';
 
+export const LEARNER_AND_NON_ADMIN_ROLES = [
+  'student',
+  'learner',
+  'guest',
+  'teacher',
+  'parent',
+  'school_admin',
+  'college_admin',
+];
+
 const ROUTE_ROLE_RULES = [
   { prefix: '/super-admin', roles: ['super_admin'] },
-  { prefix: '/college-admin', roles: ['college_admin', 'super_admin'] },
-  { prefix: '/school-admin', roles: ['school_admin', 'super_admin'] },
-  { prefix: '/teacher', roles: ['teacher', 'school_admin', 'college_admin', 'super_admin'] },
-  { prefix: '/parent', roles: ['parent', 'super_admin'] },
-  { prefix: '/settings', roles: ['student', 'learner', 'teacher', 'parent', 'school_admin', 'college_admin', 'super_admin'] },
-  { prefix: '/onboarding', roles: ['student', 'learner', 'teacher', 'parent', 'school_admin', 'college_admin', 'super_admin'] },
+  { prefix: '/student', roles: LEARNER_AND_NON_ADMIN_ROLES },
+  { prefix: '/learner', roles: LEARNER_AND_NON_ADMIN_ROLES },
+  { prefix: '/placement', roles: LEARNER_AND_NON_ADMIN_ROLES },
+  { prefix: '/curriculum', roles: LEARNER_AND_NON_ADMIN_ROLES },
+  { prefix: '/missions', roles: LEARNER_AND_NON_ADMIN_ROLES },
+  { prefix: '/passport', roles: LEARNER_AND_NON_ADMIN_ROLES },
+  { prefix: '/notifications', roles: LEARNER_AND_NON_ADMIN_ROLES },
+  { prefix: '/learn', roles: LEARNER_AND_NON_ADMIN_ROLES },
+  { prefix: '/ai', roles: LEARNER_AND_NON_ADMIN_ROLES },
+  { prefix: '/settings', roles: ['student', 'learner', 'super_admin'] },
+  { prefix: '/onboarding', roles: ['student', 'learner'] },
 ];
 
 /**
@@ -39,17 +54,19 @@ export function formatLocationDestination(location) {
 
 /**
  * Checks whether a user role is permitted to enter a given pathname.
+ * Strictly separates Master Admin (/super-admin*, /settings) from learner routes.
  */
 export function isRoleAllowedOnPath(role, rawPath) {
   if (!isSafeInternalPath(rawPath)) return false;
   if (!role) return false;
-  if (role === 'super_admin') return true;
 
   const pathname = rawPath.split(/[?#]/)[0];
   const rule = ROUTE_ROLE_RULES.find(
     (entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`),
   );
-  if (!rule) return true;
+  if (!rule) {
+    return role !== 'super_admin';
+  }
   return rule.roles.includes(role);
 }
 
@@ -91,6 +108,7 @@ export function resolvePostLoginPath({
 
 /**
  * Pure route guard state resolver so protected and public-home routes behave identically.
+ * Strictly enforces allowedRoles without bypassing for super_admin on learner-only routes.
  */
 export function resolveRouteAccess({
   authReady,
@@ -113,7 +131,6 @@ export function resolveRouteAccess({
   if (
     Array.isArray(allowedRoles)
     && allowedRoles.length > 0
-    && profile.role !== 'super_admin'
     && !allowedRoles.includes(profile.role)
   ) {
     return 'forbidden';

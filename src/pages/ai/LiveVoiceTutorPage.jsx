@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Check,
+  Copy,
+  Download,
   Languages,
   Mic,
   MicOff,
@@ -101,6 +104,7 @@ export function LiveVoiceTutorPage() {
   } = useLiveVoice();
 
   const [textDraft, setTextDraft] = useState('');
+  const [copiedTranscript, setCopiedTranscript] = useState(false);
   const transcriptListRef = useRef(null);
 
   // Scroll only inside the transcript container so the outer page never jumps unexpectedly
@@ -116,6 +120,44 @@ export function LiveVoiceTutorPage() {
     if (!clean) return;
     setTextDraft('');
     sendTypedMessage(clean);
+  }
+
+  function buildTranscriptText() {
+    const lines = [
+      `SpeakSphere AI — Live Voice Tutor Transcript`,
+      `Topic: ${topic}`,
+      `Date: ${new Date().toLocaleString()}`,
+      '',
+    ];
+    for (const item of transcript) {
+      const speaker = item.role === 'user' ? 'You' : 'Maya';
+      lines.push(`${speaker}: ${item.text}`);
+    }
+    return lines.join('\n');
+  }
+
+  async function handleCopyTranscript() {
+    if (transcript.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(buildTranscriptText());
+      setCopiedTranscript(true);
+      window.setTimeout(() => setCopiedTranscript(false), 2000);
+    } catch {
+      setCopiedTranscript(false);
+    }
+  }
+
+  function handleDownloadTranscript() {
+    if (transcript.length === 0) return;
+    const blob = new Blob([buildTranscriptText()], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `speaksphere-live-transcript-${new Date().toISOString().slice(0, 10)}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 
   const isBusyConnecting =
@@ -325,15 +367,39 @@ export function LiveVoiceTutorPage() {
               )}
             </div>
 
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={clearConversation}
-              disabled={transcript.length === 0 && !liveUserDraft && !liveAiDraft}
-            >
-              <Trash2 size={14} aria-hidden="true" />
-              <span>Clear</span>
-            </button>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+              {transcript.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleCopyTranscript}
+                    aria-label="Copy transcript"
+                  >
+                    {copiedTranscript ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                    <span>{copiedTranscript ? 'Copied' : 'Copy'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleDownloadTranscript}
+                    aria-label="Download transcript as text file"
+                  >
+                    <Download size={14} aria-hidden="true" />
+                    <span>Save</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={clearConversation}
+                disabled={transcript.length === 0 && !liveUserDraft && !liveAiDraft}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                <span>Clear</span>
+              </button>
+            </div>
           </div>
 
           <div className="live-transcript-list" ref={transcriptListRef}>
@@ -343,6 +409,32 @@ export function LiveVoiceTutorPage() {
                 <span>
                   Click <strong>Start Conversation</strong> once. Maya will greet you out loud, listen continuously, handle interruptions naturally, and remember follow-up questions throughout the session.
                 </span>
+                <div className="chip-row" style={{ justifyContent: 'center', marginTop: 8 }} aria-label="Quick topic starters">
+                  {CONVERSATION_TOPICS.slice(0, 5).map((starter) => {
+                    const isActive = topic === starter;
+                    return (
+                      <button
+                        key={starter}
+                        type="button"
+                        onClick={() => setTopic(starter)}
+                        aria-pressed={isActive}
+                        style={{
+                          cursor: 'pointer',
+                          padding: '6px 12px',
+                          borderRadius: 999,
+                          fontSize: '0.8rem',
+                          fontWeight: 600,
+                          border: isActive ? '1px solid var(--primary, #635bff)' : '1px solid var(--border-subtle, #e2e8f0)',
+                          background: isActive ? 'rgba(99, 91, 255, 0.1)' : 'var(--bg-surface, #ffffff)',
+                          color: isActive ? 'var(--primary, #635bff)' : 'var(--text-secondary, #475569)',
+                          transition: 'all 140ms ease',
+                        }}
+                      >
+                        {starter}
+                      </button>
+                    );
+                  })}
+                </div>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                   You can switch between English, Hindi, Telugu, and other supported languages mid-call without restarting.
                 </span>

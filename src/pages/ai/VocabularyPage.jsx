@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookMarked, Sparkles, Volume2 } from 'lucide-react';
 import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { AppShell } from '../../components/AppShell.jsx';
+import { SpeakSphereLoader } from '../../components/loader/SpeakSphereLoader.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { db } from '../../firebase/config.js';
 import { calculateNextReview } from '../../lib/lsrwEngine.js';
@@ -48,7 +49,20 @@ export function VocabularyPage() {
 
   useEffect(() => {
     let active = true;
+    setDeck([]);
+    setReviewIndex(0);
+    setRevealed(false);
+    setQuizIndex(0);
+    setQuizChoice(null);
+    setQuizScore(0);
+    setQuizAnswered(0);
+    setStatus('');
+    setError('');
     async function load() {
+      if (!user?.uid) {
+        setLoadingDeck(false);
+        return;
+      }
       setLoadingDeck(true);
       const saved = await loadStudentVocabulary(user, 80);
       if (!active) return;
@@ -286,7 +300,9 @@ export function VocabularyPage() {
               </div>
 
               {loadingDeck ? (
-                <div className="empty-state">Loading your vocabulary deck...</div>
+                <div className="empty-state">
+                  <SpeakSphereLoader variant="inline" message="Loading your vocabulary deck..." />
+                </div>
               ) : current ? (
                 <div className="flashcard-stage">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>

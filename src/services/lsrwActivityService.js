@@ -15,14 +15,15 @@ const HISTORY_PREFIX = 'ss_lsrw_titles_v2_';
 const clientInFlight = new Map();
 
 function buildStorageKey({ uid, skill, stageId, difficulty, mode }) {
-  const safeUid = String(uid || 'guest').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+  const safeUid = String(uid || 'guest_anon').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
   const safeMode = String(mode || 'default').toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 24);
   return `${STORAGE_PREFIX}${safeUid}_${skill}_${stageId}_${difficulty}_${safeMode}`;
 }
 
 function getRecentTitles(uid, skill) {
-  const key = `${HISTORY_PREFIX}${uid || 'guest'}_${skill}`;
-  if (isGuestUid(uid)) {
+  const safeUid = uid || 'guest_anon';
+  const key = `${HISTORY_PREFIX}${safeUid}_${skill}`;
+  if (isGuestUid(safeUid)) {
     const list = guestCacheGet('lsrwTitles', key);
     return Array.isArray(list) ? list.slice(-12) : [];
   }
@@ -38,9 +39,10 @@ function getRecentTitles(uid, skill) {
 
 function recordRecentTitle(uid, skill, title) {
   if (!title) return;
-  const key = `${HISTORY_PREFIX}${uid || 'guest'}_${skill}`;
-  const next = [...getRecentTitles(uid, skill).filter((t) => t !== title), title].slice(-12);
-  if (isGuestUid(uid)) {
+  const safeUid = uid || 'guest_anon';
+  const key = `${HISTORY_PREFIX}${safeUid}_${skill}`;
+  const next = [...getRecentTitles(safeUid, skill).filter((t) => t !== title), title].slice(-12);
+  if (isGuestUid(safeUid)) {
     guestCacheSet('lsrwTitles', key, next);
     return;
   }
@@ -183,6 +185,7 @@ export async function saveLsrwActivityCompletion({
   title,
   score,
   minutes = 8,
+  onSkillProfileUpdated = null,
 }) {
   const safeScore = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
   if (isGuestUser(user)) {
@@ -192,6 +195,14 @@ export async function saveLsrwActivityCompletion({
       minutes,
       score: safeScore,
     });
+    recordSkillPracticeScore({
+      user,
+      currentProfile: skillProfile,
+      skill,
+      activityScore: safeScore,
+      weight: 0.2,
+      onUpdated: onSkillProfileUpdated,
+    }).catch(() => {});
     return;
   }
   if (!user?.emailVerified) return;
@@ -213,5 +224,6 @@ export async function saveLsrwActivityCompletion({
     skill,
     activityScore: safeScore,
     weight: 0.2,
+    onUpdated: onSkillProfileUpdated,
   }).catch(() => {});
 }

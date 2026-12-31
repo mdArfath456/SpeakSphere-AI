@@ -8,7 +8,6 @@ import {
   BookMarked,
   BookOpen,
   Bot,
-  Building2,
   Calendar,
   FileText,
   Headphones,
@@ -35,6 +34,7 @@ import { useLiveVoice } from '../contexts/LiveVoiceContext.jsx';
 import { appScrollStore, getRouteScrollKey } from '../lib/scrollManager.js';
 import { ROLE_META } from '../lib/lsrwEngine.js';
 import { BrandMark } from './BrandMark.jsx';
+import './MobileBottomNav.css';
 
 const SIDEBAR_COLLAPSE_KEY = 'speaksphere_sidebar_collapsed';
 
@@ -47,79 +47,14 @@ function readInitialCollapsed() {
 }
 
 function getNavGroups(role) {
-  if (role === 'teacher') {
-    return [
-      {
-        label: 'Teaching Workspace',
-        items: [
-          { to: '/teacher', label: 'Teacher Dashboard', icon: LayoutDashboard },
-          { to: '/learn/listening', label: 'Listening', icon: Headphones },
-          { to: '/learn/speaking', label: 'Speaking', icon: Mic },
-          { to: '/learn/reading', label: 'Reading', icon: BookOpen },
-          { to: '/learn/writing', label: 'Writing', icon: PenTool },
-          { to: '/settings', label: 'Settings', icon: Settings },
-        ],
-      },
-    ];
-  }
-  if (role === 'parent') {
-    return [
-      {
-        label: 'Family View',
-        items: [
-          { to: '/parent', label: 'Parent Dashboard', icon: LayoutDashboard },
-          { to: '/passport', label: 'Progress Passport', icon: Award },
-          { to: '/settings', label: 'Settings', icon: Settings },
-        ],
-      },
-    ];
-  }
-  if (role === 'school_admin') {
-    return [
-      {
-        label: 'School Workspace',
-        items: [
-          { to: '/school-admin', label: 'School Dashboard', icon: Building2 },
-          { to: '/teacher', label: 'Faculty View', icon: Users },
-          { to: '/settings', label: 'Settings', icon: Settings },
-        ],
-      },
-    ];
-  }
-  if (role === 'college_admin') {
-    return [
-      {
-        label: 'College Workspace',
-        items: [
-          { to: '/college-admin', label: 'College Dashboard', icon: Building2 },
-          { to: '/teacher', label: 'Faculty View', icon: Users },
-          { to: '/settings', label: 'Settings', icon: Settings },
-        ],
-      },
-    ];
-  }
   if (role === 'super_admin') {
     return [
       {
         label: 'Admin Panel',
         items: [
-          { to: '/super-admin', label: 'Admin Dashboard', icon: ShieldCheck },
-          { to: '/student', label: 'Learner Preview', icon: LayoutDashboard },
-        ],
-      },
-      {
-        label: 'AI Learning Labs',
-        items: [
-          { to: '/ai/tutor', label: 'AI English Tutor', icon: Bot },
-          { to: '/ai/live-voice', label: 'Live Voice Tutor', icon: AudioLines },
-          { to: '/ai/simulator', label: 'Conversation Sim', icon: MessageSquare },
-        ],
-      },
-      {
-        label: 'Account',
-        items: [
-          { to: '/notifications', label: 'Notifications', icon: Bell },
-          { to: '/settings', label: 'Settings', icon: Settings },
+          { to: '/super-admin', label: 'Overview', icon: LayoutDashboard },
+          { to: '/super-admin/users', label: 'User Management', icon: Users },
+          { to: '/settings', label: 'Account Settings', icon: Settings },
         ],
       },
     ];
@@ -172,7 +107,7 @@ function getNavGroups(role) {
       label: 'Account',
       items: [
         { to: '/notifications', label: 'Notifications', icon: Bell },
-        { to: '/settings', label: 'Settings', icon: Settings },
+        { to: '/settings', label: 'Account Settings', icon: Settings },
       ],
     },
   ];
@@ -196,7 +131,16 @@ export function AppShell({ title, children }) {
 
   const isGuest = Boolean(authIsGuest || profile?.isGuest || profile?.role === 'guest');
   const role = isGuest ? 'guest' : (profile?.role || 'student');
-  const roleLabel = isGuest ? 'Guest Mode' : (role === 'super_admin' ? 'Admin' : ROLE_META[role]?.label || 'Learner');
+  const isSuperAdmin = role === 'super_admin';
+  const mobileHomeTo = role === 'learner' ? '/learner' : '/student';
+  const mobileNavItems = [
+    { to: mobileHomeTo, label: 'Home', icon: LayoutDashboard, end: true },
+    { to: '/curriculum', label: 'Skills', icon: Layers },
+    { to: '/missions', label: 'Missions', icon: Target },
+    { to: '/ai/tutor', label: 'AI Tutor', icon: Bot },
+    { to: '/passport', label: 'Passport', icon: Award },
+  ];
+  const roleLabel = isGuest ? 'Guest Mode' : (isSuperAdmin ? 'Master Admin' : ROLE_META[role]?.label || 'Learner');
   const displayName = isGuest ? 'Guest Learner' : (profile?.displayName || 'Learner');
   const groups = getNavGroups(role);
   const homePath = getHomePath();
@@ -241,7 +185,7 @@ export function AppShell({ title, children }) {
   }
 
   return (
-    <div className={`app-shell ${collapsed ? 'is-collapsed' : ''}`}>
+    <div className={`app-shell ${collapsed ? 'is-collapsed' : ''}${!isSuperAdmin ? ' has-mobile-bottom-nav' : ''}`}>
       <div
         className={`sidebar-backdrop ${sidebarOpen ? 'is-open' : ''}`}
         onClick={() => setSidebarOpen(false)}
@@ -323,7 +267,7 @@ export function AppShell({ title, children }) {
             <div className="sidebar-user-meta">
               <div className="sidebar-user-name">{displayName}</div>
               <div className="sidebar-user-role">
-                {roleLabel} · {profile?.preferredLanguage || 'English'}
+                {isSuperAdmin ? roleLabel : `${roleLabel} · ${profile?.preferredLanguage || 'English'}`}
               </div>
             </div>
           </div>
@@ -331,11 +275,11 @@ export function AppShell({ title, children }) {
             type="button"
             className="btn btn-secondary btn-sm sidebar-signout-btn"
             onClick={handleLogout}
-            title={isGuest ? 'Exit Guest Mode' : 'Sign out'}
-            aria-label={isGuest ? 'Exit Guest Mode' : 'Sign out'}
+            title={isGuest ? 'Exit Guest Mode' : 'Logout'}
+            aria-label={isGuest ? 'Exit Guest Mode' : 'Logout'}
           >
             <LogOut size={15} aria-hidden="true" />
-            <span className="sidebar-link-text">{isGuest ? 'Exit Guest Mode' : 'Sign out'}</span>
+            <span className="sidebar-link-text">{isGuest ? 'Exit Guest Mode' : 'Logout'}</span>
           </button>
         </div>
       </aside>
@@ -371,7 +315,7 @@ export function AppShell({ title, children }) {
           </div>
 
           <div className="topbar-actions">
-            {isSessionActive && location.pathname !== '/ai/live-voice' && (
+            {!isSuperAdmin && isSessionActive && location.pathname !== '/ai/live-voice' && (
               <Link
                 to="/ai/live-voice"
                 className="live-status-pill"
@@ -392,6 +336,16 @@ export function AppShell({ title, children }) {
                 <UserPlus size={14} aria-hidden="true" />
                 <span>Create Account / Sign Up</span>
               </button>
+            ) : isSuperAdmin ? (
+              <Link
+                to="/settings"
+                className="user-avatar-circle"
+                aria-label="Account Settings"
+                title={`${displayName} — Account Settings`}
+                onClick={handleNavLinkClick}
+              >
+                {getInitials(displayName)}
+              </Link>
             ) : (
               <>
                 <Link
@@ -407,21 +361,40 @@ export function AppShell({ title, children }) {
                   to="/settings"
                   className="user-avatar-circle"
                   aria-label="Account and accessibility settings"
-                  title={`${displayName} — Settings`}
+                  title={`${displayName} — Account Settings`}
                   onClick={handleNavLinkClick}
                 >
                   {getInitials(displayName)}
                 </Link>
               </>
             )}
-            <Link to="/ai/tutor" className="btn btn-primary btn-sm" onClick={handleNavLinkClick}>
-              Open AI Tutor
-            </Link>
+            {!isSuperAdmin && (
+              <Link to="/ai/tutor" className="btn btn-primary btn-sm" onClick={handleNavLinkClick}>
+                Open AI Tutor
+              </Link>
+            )}
           </div>
         </header>
 
         <main className="app-content">{children}</main>
       </div>
+
+      {!isSuperAdmin && (
+        <nav className="mobile-bottom-nav no-print" aria-label="Quick learner navigation">
+          {mobileNavItems.map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              onClick={handleNavLinkClick}
+              className={({ isActive }) => `mobile-bottom-nav-link${isActive ? ' is-active' : ''}`}
+            >
+              <Icon size={18} aria-hidden="true" />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }

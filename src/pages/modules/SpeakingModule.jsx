@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AudioLines, Languages, Mic, RefreshCw, Sparkles, Square, Volume2 } from 'lucide-react';
 import { AppShell } from '../../components/AppShell.jsx';
+import { SpeakSphereLoader } from '../../components/loader/SpeakSphereLoader.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { isGuestUser } from '../../lib/guestSession.js';
 import { SUPPORTED_LANGUAGES } from '../../lib/lsrwEngine.js';
@@ -27,7 +28,7 @@ const SPEAKING_MODES = [
 ];
 
 export function SpeakingModule() {
-  const { user, profile, skillProfile, authReady } = useAuth();
+  const { user, profile, skillProfile, authReady, applySkillProfile } = useAuth();
   const [searchParams] = useSearchParams();
   const paramStage = searchParams.get('stage') || searchParams.get('track') || '';
   const defaultStage = resolveEducationStage(paramStage || profile?.educationStage, profile?.educationalCategory);
@@ -106,6 +107,14 @@ export function SpeakingModule() {
   }, [user?.uid, profile?.educationalCategory, skillProfile.speakingLevel, stageId, difficulty, activeMode]);
 
   useEffect(() => {
+    setActivity(null);
+    setFeedback(null);
+    setResponseText('');
+    setShowSample(false);
+    initKeyRef.current = '';
+  }, [user?.uid]);
+
+  useEffect(() => {
     if (!authReady || !user?.uid) return;
     const key = `${user.uid}:${stageId}:${difficulty}:${activeMode}`;
     if (initKeyRef.current === key) return;
@@ -170,6 +179,7 @@ export function SpeakingModule() {
         title: `Speaking (${activeMode}): ${activity?.title || 'Practice'}`,
         score: estimatedScore,
         minutes: 8,
+        onSkillProfileUpdated: applySkillProfile,
       });
 
       if (user?.emailVerified || isGuestUser(user)) {
@@ -322,11 +332,11 @@ export function SpeakingModule() {
       )}
 
       {loading && (
-        <div className="dq-loading-card" role="status">
-          <Sparkles size={22} color="#7c3aed" aria-hidden="true" />
-          <strong>Generating a fresh {activeMode} exercise for your class and level...</strong>
-          <span>Includes scenario, target phrases, and pronunciation tips.</span>
-        </div>
+        <SpeakSphereLoader
+          variant="module"
+          message={`Generating a fresh ${activeMode} exercise for your class and level...`}
+          subtitle="Includes scenario, target phrases, and pronunciation tips."
+        />
       )}
 
       {!loading && activity && (

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, Headphones, Languages, Mic, PenTool, RefreshCw, Sparkles } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
+import { SpeakSphereLoader } from '../components/loader/SpeakSphereLoader.jsx';
 import { DynamicQuestionCard } from '../components/DynamicQuestionCard.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { SUPPORTED_LANGUAGES, detectLearningGaps, generateStudyPlan } from '../lib/lsrwEngine.js';
@@ -284,11 +285,11 @@ export function CurriculumPage() {
         )}
 
         {loading && (
-          <div className="dq-loading-card" role="status">
-            <Sparkles size={22} color="#7c3aed" aria-hidden="true" />
-            <strong>Generating personalized {activeStage.label} curriculum activities...</strong>
-            <span>Tailoring difficulty and contexts to your LSRW proficiency and learning history.</span>
-          </div>
+          <SpeakSphereLoader
+            variant="module"
+            message={`Generating personalized ${activeStage.label} curriculum activities...`}
+            subtitle="Tailoring difficulty and contexts to your LSRW proficiency and learning history."
+          />
         )}
 
         {!loading && questions.length > 0 && (

@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   addDoc,
   collection,
@@ -10,174 +11,222 @@ import {
   serverTimestamp,
   updateDoc,
 } from 'firebase/firestore';
-import { Activity, FileCheck2, Languages, ShieldCheck, Trash2, Users } from 'lucide-react';
+import {
+  ArrowRight,
+  ClipboardList,
+  Eye,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+  UserPlus,
+  UserX,
+  Users,
+  X,
+} from 'lucide-react';
 import { AppShell } from '../../components/AppShell.jsx';
+import { SpeakSphereLoader } from '../../components/loader/SpeakSphereLoader.jsx';
 import { ConfirmDialog } from '../../components/ConfirmDialog.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { db } from '../../firebase/config.js';
-import { ROLE_META } from '../../lib/lsrwEngine.js';
+import {
+  MASTER_ADMIN_EMAIL,
+  computeAdminStats,
+  enrichOwnAdminRecord,
+  filterAdminUsers,
+  formatAdminDate,
+  formatAdminDateTime,
+  getRecentlyRegisteredUsers,
+  getRecentlyUpdatedUsers,
+  getSafePhotoUrl,
+  getUserAccountStatus,
+  getUserInitials,
+  isProtectedAdminUser,
+  resolveProviderLabel,
+  toEpochMs,
+} from '../../lib/adminUsers.js';
+import './SuperAdminDashboard.css';
 
-const ALL_ROLES = Object.keys(ROLE_META);
-const MASTER_ADMIN_EMAIL = 'arfath12356@gmail.com';
+function UserAvatar({ userDoc, size = 'sm' }) {
+  const safePhoto = getSafePhotoUrl(userDoc?.photoURL);
+  return (
+    <span className={`admin-avatar${size === 'lg' ? ' is-lg' : ''}`} aria-hidden="true">
+      {safePhoto ? (
+        <img src={safePhoto} alt="" referrerPolicy="no-referrer" />
+      ) : (
+        getUserInitials(userDoc)
+      )}
+    </span>
+  );
+}
 
-export function SuperAdminDashboard() {
+function StatusBadge({ status }) {
+  const isActive = status === 'active';
+  return (
+    <span className={`admin-status-badge ${isActive ? 'is-active' : 'is-inactive'}`}>
+      {isActive ? 'Active' : 'Inactive'}
+    </span>
+  );
+}
+
+export function SuperAdminDashboard({ section = 'overview' }) {
   const { user } = useAuth();
   const [users, setUsers] = useState([]);
-  const [institutions, setInstitutions] = useState([]);
-  const [assessmentsCount, setAssessmentsCount] = useState(0);
-  const [auditLogs, setAuditLogs] = useState([]);
   const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-
-  // Optional workspace group form (preserves existing Firestore schema)
-  const [instName, setInstName] = useState('');
-  const [instType, setInstType] = useState('school');
-  const [instCity, setInstCity] = useState('');
-  const [instAdminUid, setInstAdminUid] = useState('');
-
+  const [selectedUser, setSelectedUser] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
+  const [usersTab, setUsersTab] = useState('accounts');
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditLoaded, setAuditLoaded] = useState(false);
+  const [auditError, setAuditError] = useState('');
 
   useEffect(() => {
     let active = true;
-    async function loadAll() {
+    async function loadUsers() {
       if (!user || !user.emailVerified) {
         if (active) setLoading(false);
         return;
       }
       setLoading(true);
+      setError('');
       try {
-        const [uSnap, iSnap, aSnap, lSnap] = await Promise.all([
-          getDocs(query(collection(db, 'users'), limit(100))).catch(() => null),
-          getDocs(query(collection(db, 'institutions'), limit(50))).catch(() => null),
-          getDocs(query(collection(db, 'assessments'), limit(100))).catch(() => null),
-          getDocs(query(collection(db, 'auditLogs'), limit(40))).catch(() => null),
-        ]);
+        const uSnap = await getDocs(query(collection(db, 'users'), limit(200)));
         if (!active) return;
-        if (uSnap) setUsers(uSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-        if (iSnap) setInstitutions(iSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-        if (aSnap) setAssessmentsCount(aSnap.size);
-        if (lSnap) setAuditLogs(lSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        const rows = uSnap.docs.map((d) =>
+          enrichOwnAdminRecord({ id: d.id, uid: d.id, ...d.data() }, user),
+        );
+        setUsers(rows);
       } catch (err) {
-        if (active) setError(err.message || 'Could not load admin dashboard data.');
+        if (active) {
+          setError(
+            err?.code === 'permission-denied'
+              ? 'Access denied. Master Admin authorization is required to manage users.'
+              : (err?.message || 'Could not load registered user accounts.'),
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }
     }
-    loadAll();
+    loadUsers();
     return () => {
       active = false;
     };
   }, [user]);
 
+  async function loadAuditLogs() {
+    if (!user || !user.emailVerified) return;
+    setAuditLoading(true);
+    setAuditError('');
+    try {
+      const snap = await getDocs(query(collection(db, 'auditLogs'), limit(60)));
+      const rows = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (toEpochMs(b.createdAt) || 0) - (toEpochMs(a.createdAt) || 0));
+      setAuditLogs(rows);
+      setAuditLoaded(true);
+    } catch (err) {
+      setAuditError(
+        err?.code === 'permission-denied'
+          ? 'Access denied. Master Admin authorization is required to view audit logs.'
+          : (err?.message || 'Could not load audit logs.'),
+      );
+    } finally {
+      setAuditLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (section === 'users' && usersTab === 'audit' && !auditLoaded && !auditLoading) {
+      loadAuditLogs();
+    }
+  }, [section, usersTab, auditLoaded, auditLoading]);
+
   async function logAudit(action, targetId = '') {
     try {
       const ref = await addDoc(collection(db, 'auditLogs'), {
         actorUid: user.uid,
-        action: action.slice(0, 160),
+        action: String(action).slice(0, 160),
         targetId: String(targetId).slice(0, 128),
         createdAt: serverTimestamp(),
       });
-      setAuditLogs((prev) => [{ id: ref.id, actorUid: user.uid, action, targetId }, ...prev]);
-    } catch (err) {
-      console.error('Audit log error:', err);
+      setAuditLogs((prev) => [
+        {
+          id: ref.id,
+          actorUid: user.uid,
+          action: String(action).slice(0, 160),
+          targetId: String(targetId).slice(0, 128),
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+    } catch {
+      // Non-blocking audit record write
     }
   }
 
-  async function handleCreateInstitution(e) {
-    e.preventDefault();
-    if (!instName.trim()) return;
-    setError('');
-    setNotice('');
-    try {
-      const payload = {
-        name: instName.trim().slice(0, 160),
-        type: instType,
-        city: instCity.trim().slice(0, 80),
-        adminUid: (instAdminUid.trim() || user.uid).slice(0, 128),
-        active: true,
-        createdAt: serverTimestamp(),
-      };
-      const ref = await addDoc(collection(db, 'institutions'), payload);
-      setInstitutions((prev) => [{ id: ref.id, ...payload }, ...prev]);
-      await logAudit(`Created ${instType} record: ${payload.name}`, ref.id);
-      setInstName('');
-      setInstCity('');
-      setInstAdminUid('');
-      setNotice('Organization record saved and logged.');
-    } catch (err) {
-      setError(err.message || 'Could not save organization record.');
-    }
-  }
+  function requestAccountStatusChange(targetUser) {
+    if (isProtectedAdminUser(targetUser, user?.uid)) return;
+    const currentStatus = getUserAccountStatus(targetUser);
+    const nextFirestoreStatus = currentStatus === 'inactive' ? 'active' : 'suspended';
+    const nextLabel = nextFirestoreStatus === 'active' ? 'Activate' : 'Deactivate';
 
-  function requestRoleChange(targetUser, nextRole) {
-    if (nextRole === targetUser.role) return;
     setConfirmState({
-      title: 'Confirm role change',
-      message: `Change ${targetUser.displayName || targetUser.email}'s role from ${targetUser.role} to ${nextRole}? This immediately updates permissions and is recorded in the audit log.`,
-      confirmLabel: 'Update Role',
-      destructive: nextRole === 'super_admin',
+      title: `${nextLabel} account?`,
+      message: `${nextLabel} access for ${targetUser.displayName || targetUser.email}? This action is authorized by your Master Admin account and logged in audit history.`,
+      confirmLabel: `${nextLabel} Account`,
+      destructive: nextFirestoreStatus === 'suspended',
       onConfirm: async () => {
         setConfirmState(null);
         setError('');
         setNotice('');
         try {
           await updateDoc(doc(db, 'users', targetUser.id), {
-            role: nextRole,
+            accountStatus: nextFirestoreStatus,
             updatedAt: serverTimestamp(),
           });
-          setUsers((prev) => prev.map((u) => (u.id === targetUser.id ? { ...u, role: nextRole } : u)));
-          await logAudit(`Changed role to ${nextRole} for ${targetUser.email || targetUser.id}`, targetUser.id);
-          setNotice(`Role updated to ${ROLE_META[nextRole]?.label || nextRole}.`);
+          const updatedAt = new Date().toISOString();
+          setUsers((prev) =>
+            prev.map((u) =>
+              u.id === targetUser.id
+                ? { ...u, accountStatus: nextFirestoreStatus, updatedAt }
+                : u,
+            ),
+          );
+          setSelectedUser((prev) =>
+            prev && prev.id === targetUser.id
+              ? { ...prev, accountStatus: nextFirestoreStatus, updatedAt }
+              : prev,
+          );
+          await logAudit(
+            `Set accountStatus=${nextFirestoreStatus} for ${targetUser.email || targetUser.id}`,
+            targetUser.id,
+          );
+          setNotice(
+            `Account ${nextFirestoreStatus === 'active' ? 'activated' : 'deactivated'} for ${targetUser.displayName || targetUser.email}.`,
+          );
         } catch (err) {
-          setError(err.message || 'Could not update role.');
+          setError(
+            err?.code === 'permission-denied'
+              ? 'Not authorized to modify this account.'
+              : (err?.message || 'Could not update account status.'),
+          );
         }
       },
     });
   }
 
-  function requestStatusToggle(targetUser) {
-    const current = targetUser.accountStatus || 'active';
-    const nextStatus = current === 'suspended' ? 'active' : 'suspended';
+  function requestDeleteUser(targetUser) {
+    if (isProtectedAdminUser(targetUser, user?.uid)) return;
     setConfirmState({
-      title: nextStatus === 'suspended' ? 'Suspend user account?' : 'Reactivate user account?',
-      message: `${nextStatus === 'suspended' ? 'Suspend' : 'Restore'} access for ${targetUser.displayName || targetUser.email}? This action is recorded in the audit log.`,
-      confirmLabel: nextStatus === 'suspended' ? 'Suspend Account' : 'Reactivate',
-      destructive: nextStatus === 'suspended',
-      onConfirm: async () => {
-        setConfirmState(null);
-        setError('');
-        setNotice('');
-        try {
-          await updateDoc(doc(db, 'users', targetUser.id), {
-            accountStatus: nextStatus,
-            updatedAt: serverTimestamp(),
-          });
-          setUsers((prev) => prev.map((u) => (u.id === targetUser.id ? { ...u, accountStatus: nextStatus } : u)));
-          await logAudit(`Set accountStatus=${nextStatus} for ${targetUser.email || targetUser.id}`, targetUser.id);
-          setNotice(`Account status changed to ${nextStatus}.`);
-        } catch (err) {
-          setError(err.message || 'Could not update account status.');
-        }
-      },
-    });
-  }
-
-  function isProtectedUser(targetUser) {
-    return (
-      targetUser.id === user?.uid ||
-      String(targetUser.email || '').toLowerCase() === MASTER_ADMIN_EMAIL
-    );
-  }
-
-  function requestRemoveUser(targetUser) {
-    if (isProtectedUser(targetUser)) return;
-    setConfirmState({
-      title: 'Remove user profile?',
-      message: `Remove ${targetUser.displayName || targetUser.email} from the app database? To also block or delete their login credentials permanently, suspend them or delete them in Firebase Console → Authentication → Users.`,
-      confirmLabel: 'Remove User',
+      title: 'Delete user account?',
+      message: `Permanently remove ${targetUser.displayName || targetUser.email}'s account profile from the database? To also delete their Firebase sign-in credentials, remove them in Firebase Console → Authentication → Users.`,
+      confirmLabel: 'Delete Account',
       destructive: true,
       onConfirm: async () => {
         setConfirmState(null);
@@ -186,317 +235,534 @@ export function SuperAdminDashboard() {
         try {
           await deleteDoc(doc(db, 'users', targetUser.id));
           setUsers((prev) => prev.filter((u) => u.id !== targetUser.id));
-          await logAudit(`Removed user profile for ${targetUser.email || targetUser.id}`, targetUser.id);
-          setNotice(`Removed user profile for ${targetUser.displayName || targetUser.email}.`);
+          setSelectedUser((prev) => (prev && prev.id === targetUser.id ? null : prev));
+          await logAudit(
+            `Deleted user profile for ${targetUser.email || targetUser.id}`,
+            targetUser.id,
+          );
+          setNotice(`Deleted account profile for ${targetUser.displayName || targetUser.email}.`);
         } catch (err) {
-          setError(err.message || 'Could not remove user profile.');
+          setError(
+            err?.code === 'permission-denied'
+              ? 'Not authorized to delete this account.'
+              : (err?.message || 'Could not delete account profile.'),
+          );
         }
       },
     });
   }
 
-  function requestRemoveAllNonAdmins() {
-    const removable = users.filter((u) => !isProtectedUser(u) && u.role !== 'super_admin');
-    if (removable.length === 0) {
-      setNotice('No removable non-admin user profiles found.');
-      return;
-    }
-    setConfirmState({
-      title: `Remove all ${removable.length} non-admin users?`,
-      message: `This removes ${removable.length} user profile(s) from the app database while protecting Admin accounts and the master admin. To delete their sign-in credentials too, remove them in Firebase Console → Authentication → Users.`,
-      confirmLabel: `Remove ${removable.length} Users`,
-      destructive: true,
-      onConfirm: async () => {
-        setConfirmState(null);
-        setError('');
-        setNotice('');
-        try {
-          const results = await Promise.allSettled(
-            removable.map((u) => deleteDoc(doc(db, 'users', u.id)).then(() => u.id))
-          );
-          const removedIds = new Set(
-            results.filter((r) => r.status === 'fulfilled').map((r) => r.value)
-          );
-          const failedCount = results.length - removedIds.size;
-          if (removedIds.size > 0) {
-            setUsers((prev) => prev.filter((u) => !removedIds.has(u.id)));
-            await logAudit(`Removed ${removedIds.size} non-admin user profile(s)`, 'bulk-remove');
-          }
-          if (failedCount > 0) {
-            setError(`Removed ${removedIds.size} user(s); ${failedCount} could not be removed.`);
-          } else {
-            setNotice(`Removed ${removedIds.size} non-admin user profile(s).`);
-          }
-        } catch (err) {
-          setError(err.message || 'Could not remove user profiles.');
-        }
-      },
-    });
-  }
+  const stats = useMemo(() => computeAdminStats(users), [users]);
+  const recentRegistered = useMemo(() => getRecentlyRegisteredUsers(users, 5), [users]);
+  const recentUpdated = useMemo(() => getRecentlyUpdatedUsers(users, 5), [users]);
+  const filteredUsers = useMemo(
+    () => filterAdminUsers(users, { search, statusFilter }),
+    [users, search, statusFilter],
+  );
 
-  const removableNonAdminCount = users.filter(
-    (u) => !isProtectedUser(u) && u.role !== 'super_admin'
-  ).length;
-  const activeUsersCount = users.filter((u) => (u.accountStatus || 'active') === 'active').length;
-  const filteredUsers = users.filter((u) => {
-    const isAdmin = u.role === 'super_admin';
-    if (roleFilter === 'admins' && !isAdmin) return false;
-    if (roleFilter === 'users' && isAdmin) return false;
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      String(u.displayName || '').toLowerCase().includes(q) ||
-      String(u.email || '').toLowerCase().includes(q) ||
-      String(u.role || '').toLowerCase().includes(q)
-    );
-  });
+  const isUsersView = section === 'users';
 
   return (
-    <AppShell title="Admin Dashboard">
+    <AppShell title={isUsersView ? 'User Management' : 'Overview'}>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Admin Dashboard</h1>
+          <h1 className="page-title">{isUsersView ? 'User Management' : 'Admin Overview'}</h1>
           <p className="page-subtitle">
-            Manage registered users, account status, role permissions, and platform audit logs.
+            {isUsersView
+              ? 'Review registered accounts, inspect details, activate or deactivate access, and remove accounts.'
+              : 'Monitor registered SpeakSphere AI user accounts and manage access from one place.'}
           </p>
         </div>
+        {!isUsersView && (
+          <Link to="/super-admin/users" className="btn btn-primary btn-sm">
+            <span>Manage Users</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+        )}
       </div>
 
       {notice && <div className="alert alert-success" role="status">{notice}</div>}
       {error && <div className="alert alert-error" role="alert">{error}</div>}
 
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-head">
-            <span className="kpi-label">Registered Users</span>
-            <span className="icon-tile-sm" aria-hidden="true"><Users size={17} /></span>
-          </div>
-          <span className="kpi-value">{users.length}</span>
-          <span className="kpi-detail">Live accounts in database</span>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-head">
-            <span className="kpi-label">Active Users</span>
-            <span className="icon-tile-sm icon-tile-success" aria-hidden="true"><Activity size={17} /></span>
-          </div>
-          <span className="kpi-value">{activeUsersCount}</span>
-          <span className="kpi-detail">{Math.max(0, users.length - activeUsersCount)} suspended</span>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-head">
-            <span className="kpi-label">Assessments Logged</span>
-            <span className="icon-tile-sm icon-tile-info" aria-hidden="true"><FileCheck2 size={17} /></span>
-          </div>
-          <span className="kpi-value">{assessmentsCount}</span>
-          <span className="kpi-detail">Saved learning evaluations</span>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-head">
-            <span className="kpi-label">Tutor Languages</span>
-            <span className="icon-tile-sm icon-tile-neutral" aria-hidden="true"><Languages size={17} /></span>
-          </div>
-          <span className="kpi-value">7</span>
-          <span className="kpi-detail">EN · TE · HI · TA · KN · ML · MR</span>
-        </div>
-      </div>
+      {!isUsersView && (
+        <>
+          <div className="kpi-grid">
+            <div className="kpi-card">
+              <div className="kpi-head">
+                <span className="kpi-label">Total Registered Users</span>
+                <span className="icon-tile-sm" aria-hidden="true"><Users size={17} /></span>
+              </div>
+              <span className="kpi-value">{loading ? '—' : stats.totalUsers}</span>
+              <span className="kpi-detail">Registered accounts in database</span>
+            </div>
 
-      <section className="surface-card">
-        <div className="table-toolbar">
-          <div>
-            <h2 className="card-title">User Management ({filteredUsers.length})</h2>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-              Master admin access is permanently protected.
-            </p>
+            <div className="kpi-card">
+              <div className="kpi-head">
+                <span className="kpi-label">Active Users</span>
+                <span className="icon-tile-sm icon-tile-success" aria-hidden="true"><UserCheck size={17} /></span>
+              </div>
+              <span className="kpi-value">{loading ? '—' : stats.activeUsers}</span>
+              <span className="kpi-detail">Accounts enabled to sign in</span>
+            </div>
+
+            <div className="kpi-card">
+              <div className="kpi-head">
+                <span className="kpi-label">Inactive Users</span>
+                <span className="icon-tile-sm icon-tile-warning" aria-hidden="true"><UserX size={17} /></span>
+              </div>
+              <span className="kpi-value">{loading ? '—' : stats.inactiveUsers}</span>
+              <span className="kpi-detail">Deactivated accounts</span>
+            </div>
+
+            <div className="kpi-card">
+              <div className="kpi-head">
+                <span className="kpi-label">New Registrations</span>
+                <span className="icon-tile-sm icon-tile-info" aria-hidden="true"><UserPlus size={17} /></span>
+              </div>
+              <span className="kpi-value">{loading ? '—' : stats.newLast7Days}</span>
+              <span className="kpi-detail">Joined in the last 7 days</span>
+            </div>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-            <div className="segmented-tabs" role="tablist" aria-label="Filter users by role">
+
+          <section className="surface-card admin-quick-access">
+            <div>
+              <h2 className="card-title">Quick Access to User Management</h2>
+              <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginTop: 4 }}>
+                Search registered accounts, view Firebase account details, activate or deactivate access, or delete accounts.
+              </p>
+            </div>
+            <Link to="/super-admin/users" className="btn btn-primary btn-sm">
+              <span>Open User Management</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </section>
+
+          <div className="dashboard-equal-col">
+            <section className="surface-card">
+              <div className="card-title-row">
+                <h2 className="card-title">Recently Registered Users</h2>
+                <Link to="/super-admin/users" className="card-link-action">View all</Link>
+              </div>
+              {loading ? (
+                <div className="empty-state">
+                  <SpeakSphereLoader variant="inline" message="Loading registered accounts..." />
+                </div>
+              ) : recentRegistered.length === 0 ? (
+                <div className="empty-state">No registered accounts found yet.</div>
+              ) : (
+                <div className="list-stack">
+                  {recentRegistered.map((u) => {
+                    const status = getUserAccountStatus(u);
+                    return (
+                      <div className="list-row" key={u.id}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                          <UserAvatar userDoc={u} />
+                          <div style={{ minWidth: 0 }}>
+                            <div className="list-row-title">{u.displayName || 'Registered User'}</div>
+                            <div className="list-row-sub">
+                              {u.email || 'No email'} · {formatAdminDate(u.createdAt)}
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <StatusBadge status={status} />
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setSelectedUser(u)}
+                            aria-label={`View details for ${u.email || u.displayName || u.id}`}
+                          >
+                            View
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section className="surface-card">
+              <div className="card-title-row">
+                <h2 className="card-title">Recently Updated Accounts</h2>
+                <Link to="/super-admin/users" className="card-link-action">View all</Link>
+              </div>
+              {loading ? (
+                <div className="empty-state">
+                  <SpeakSphereLoader variant="inline" message="Loading account updates..." />
+                </div>
+              ) : recentUpdated.length === 0 ? (
+                <div className="empty-state">No recent account updates found.</div>
+              ) : (
+                <div className="list-stack">
+                  {recentUpdated.map((u) => {
+                    const status = getUserAccountStatus(u);
+                    return (
+                      <div className="list-row" key={u.id}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                          <UserAvatar userDoc={u} />
+                          <div style={{ minWidth: 0 }}>
+                            <div className="list-row-title">{u.displayName || 'Registered User'}</div>
+                            <div className="list-row-sub">
+                              {u.email || 'No email'} · Updated {formatAdminDate(u.updatedAt || u.createdAt)}
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <StatusBadge status={status} />
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setSelectedUser(u)}
+                            aria-label={`View details for ${u.email || u.displayName || u.id}`}
+                          >
+                            View
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        </>
+      )}
+
+      {isUsersView && (
+        <>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+            <div className="segmented-tabs" role="tablist" aria-label="User management views">
               <button
                 type="button"
                 role="tab"
-                aria-selected={roleFilter === 'all'}
-                className={`segmented-tab ${roleFilter === 'all' ? 'is-active' : ''}`}
-                onClick={() => setRoleFilter('all')}
+                aria-selected={usersTab === 'accounts'}
+                className={`segmented-tab ${usersTab === 'accounts' ? 'is-active' : ''}`}
+                onClick={() => setUsersTab('accounts')}
               >
-                All
+                <Users size={14} aria-hidden="true" style={{ marginRight: 6, verticalAlign: '-2px' }} />
+                Accounts ({users.length})
               </button>
               <button
                 type="button"
                 role="tab"
-                aria-selected={roleFilter === 'admins'}
-                className={`segmented-tab ${roleFilter === 'admins' ? 'is-active' : ''}`}
-                onClick={() => setRoleFilter('admins')}
+                aria-selected={usersTab === 'audit'}
+                className={`segmented-tab ${usersTab === 'audit' ? 'is-active' : ''}`}
+                onClick={() => setUsersTab('audit')}
               >
-                Admins
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={roleFilter === 'users'}
-                className={`segmented-tab ${roleFilter === 'users' ? 'is-active' : ''}`}
-                onClick={() => setRoleFilter('users')}
-              >
-                Users
+                <ClipboardList size={14} aria-hidden="true" style={{ marginRight: 6, verticalAlign: '-2px' }} />
+                Audit Logs
               </button>
             </div>
-            <input
-              type="search"
-              className="field-input"
-              style={{ maxWidth: 260, padding: '8px 12px', fontSize: '0.88rem' }}
-              aria-label="Search users"
-              placeholder="Search name or email..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {removableNonAdminCount > 0 && (
+            {usersTab === 'audit' && (
               <button
                 type="button"
-                className="btn btn-danger btn-sm"
-                onClick={requestRemoveAllNonAdmins}
+                className="btn btn-secondary btn-sm"
+                onClick={loadAuditLogs}
+                disabled={auditLoading}
               >
-                <Trash2 size={14} aria-hidden="true" />
-                <span>Remove Non-Admins ({removableNonAdminCount})</span>
+                <RefreshCw size={14} aria-hidden="true" />
+                <span>{auditLoading ? 'Refreshing...' : 'Refresh Logs'}</span>
               </button>
             )}
           </div>
-        </div>
 
-        {loading ? (
-          <div className="empty-state">Loading user accounts...</div>
-        ) : filteredUsers.length === 0 ? (
-          <div className="empty-state">No matching user profiles found.</div>
-        ) : (
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>User</th>
-                  <th>Email</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th style={{ textAlign: 'right' }}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredUsers.map((u) => {
-                  const status = u.accountStatus || 'active';
-                  const isMasterAdmin = String(u.email || '').toLowerCase() === MASTER_ADMIN_EMAIL;
-                  return (
-                    <tr key={u.id}>
-                      <td style={{ fontWeight: 600 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span>{u.displayName || 'Learner'}</span>
-                          {isMasterAdmin && (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.76rem', color: 'var(--primary)', fontWeight: 600 }}>
-                              <ShieldCheck size={14} aria-hidden="true" /> Master
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td style={{ color: 'var(--text-secondary)' }}>{u.email}</td>
-                      <td>
-                        <select
-                          aria-label={`Role for ${u.email}`}
-                          className="field-select"
-                          style={{ width: 'auto', padding: '5px 9px', fontSize: '0.82rem' }}
-                          value={u.role || 'student'}
-                          disabled={isMasterAdmin}
-                          onChange={(e) => requestRoleChange(u, e.target.value)}
-                        >
-                          {ALL_ROLES.map((r) => (
-                            <option key={r} value={r}>{ROLE_META[r].label}</option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className={status === 'active' ? 'status-label-active' : 'status-label-suspended'}>
-                        {status === 'active' ? 'Active' : 'Suspended'}
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        {!isProtectedUser(u) ? (
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end' }}>
+          {usersTab === 'accounts' && (
+            <section className="surface-card">
+              <div className="table-toolbar">
+                <div>
+                  <h2 className="card-title">Registered Accounts ({filteredUsers.length})</h2>
+                  <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                    Master Admin account ({MASTER_ADMIN_EMAIL}) is permanently protected.
+                  </p>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+                  <div className="segmented-tabs" role="tablist" aria-label="Filter users by account status">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={statusFilter === 'all'}
+                  className={`segmented-tab ${statusFilter === 'all' ? 'is-active' : ''}`}
+                  onClick={() => setStatusFilter('all')}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={statusFilter === 'active'}
+                  className={`segmented-tab ${statusFilter === 'active' ? 'is-active' : ''}`}
+                  onClick={() => setStatusFilter('active')}
+                >
+                  Active
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={statusFilter === 'inactive'}
+                  className={`segmented-tab ${statusFilter === 'inactive' ? 'is-active' : ''}`}
+                  onClick={() => setStatusFilter('inactive')}
+                >
+                  Inactive
+                </button>
+              </div>
+              <input
+                type="search"
+                className="field-input"
+                style={{ maxWidth: 260, padding: '8px 12px', fontSize: '0.88rem' }}
+                aria-label="Search registered users"
+                placeholder="Search name, email, or UID..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="empty-state">
+              <SpeakSphereLoader variant="inline" message="Loading user accounts..." />
+            </div>
+          ) : filteredUsers.length === 0 ? (
+            <div className="empty-state">No matching registered user accounts found.</div>
+          ) : (
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Profile</th>
+                    <th>Full Name</th>
+                    <th>Email Address</th>
+                    <th>Login Provider</th>
+                    <th>Registration Date</th>
+                    <th>Last Login</th>
+                    <th>Account Status</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredUsers.map((u) => {
+                    const status = getUserAccountStatus(u);
+                    const isProtected = isProtectedAdminUser(u, user?.uid);
+                    const isMaster = String(u.email || '').toLowerCase() === MASTER_ADMIN_EMAIL;
+                    return (
+                      <tr key={u.id}>
+                        <td>
+                          <UserAvatar userDoc={u} />
+                        </td>
+                        <td style={{ fontWeight: 600 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span>{u.displayName || 'Registered User'}</span>
+                            {isMaster && (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 3,
+                                  fontSize: '0.72rem',
+                                  color: 'var(--primary)',
+                                  fontWeight: 700,
+                                }}
+                              >
+                                <ShieldCheck size={13} aria-hidden="true" /> Admin
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td style={{ color: 'var(--text-secondary)' }}>{u.email || '—'}</td>
+                        <td>{resolveProviderLabel(u.authProvider)}</td>
+                        <td>{formatAdminDate(u.createdAt)}</td>
+                        <td>{formatAdminDate(u.lastLoginAt)}</td>
+                        <td><StatusBadge status={status} /></td>
+                        <td style={{ textAlign: 'right' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}>
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
-                              onClick={() => requestStatusToggle(u)}
+                              onClick={() => setSelectedUser(u)}
+                              aria-label={`View details for ${u.email || u.displayName || u.id}`}
                             >
-                              {status === 'suspended' ? 'Restore' : 'Suspend'}
+                              <Eye size={14} aria-hidden="true" />
+                              <span>View</span>
                             </button>
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              onClick={() => requestRemoveUser(u)}
-                              aria-label={`Remove ${u.email}`}
-                            >
-                              <Trash2 size={14} aria-hidden="true" />
-                              <span>Remove</span>
-                            </button>
+                            {!isProtected ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => requestAccountStatusChange(u)}
+                                >
+                                  {status === 'inactive' ? 'Activate' : 'Deactivate'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm"
+                                  onClick={() => requestDeleteUser(u)}
+                                  aria-label={`Delete ${u.email || u.displayName || u.id}`}
+                                >
+                                  <Trash2 size={14} aria-hidden="true" />
+                                  <span>Delete</span>
+                                </button>
+                              </>
+                            ) : (
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', paddingLeft: 4 }}>
+                                Protected
+                              </span>
+                            )}
                           </div>
-                        ) : (
-                          <span style={{ fontSize: '0.8rem', color: 'var(--text-subtle)' }}>Protected</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <div className="dashboard-two-col">
-        <section className="surface-card">
-          <div className="card-title-row">
-            <h2 className="card-title">Audit Logs ({auditLogs.length})</h2>
-          </div>
-          {auditLogs.length === 0 ? (
-            <div className="empty-state">No admin actions recorded yet.</div>
-          ) : (
-            <div className="list-stack">
-              {auditLogs.map((log) => (
-                <div className="list-row" key={log.id}>
-                  <div>
-                    <div className="list-row-title">{log.action}</div>
-                    <div className="list-row-sub mono">Actor: {log.actorUid}</div>
-                  </div>
-                </div>
-              ))}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
-        </section>
+            </section>
+          )}
 
-        <form className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }} onSubmit={handleCreateInstitution}>
-          <div>
-            <h2 className="card-title">Organization Directory ({institutions.length})</h2>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-              Optional group record stored in Firestore.
-            </p>
-          </div>
-          <div className="field-group">
-            <label className="field-label" htmlFor="sa-inst-name">Name</label>
-            <input id="sa-inst-name" className="field-input" value={instName} onChange={(e) => setInstName(e.target.value)} placeholder="Organization name" />
-          </div>
-          <div className="dashboard-equal-col">
-            <div className="field-group">
-              <label className="field-label" htmlFor="sa-inst-type">Type</label>
-              <select id="sa-inst-type" className="field-select" value={instType} onChange={(e) => setInstType(e.target.value)}>
-                <option value="school">School</option>
-                <option value="college">College</option>
-              </select>
+          {usersTab === 'audit' && (
+            <section className="surface-card">
+              <div className="table-toolbar">
+                <div>
+                  <h2 className="card-title">Admin Audit Logs ({auditLogs.length})</h2>
+                  <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                    Immutable history of account status changes and deletions performed by Master Admin.
+                  </p>
+                </div>
+              </div>
+              {auditError && <div className="alert alert-error" role="alert" style={{ marginBottom: 12 }}>{auditError}</div>}
+              {auditLoading ? (
+                <div className="empty-state">
+                  <SpeakSphereLoader variant="inline" message="Loading audit logs..." />
+                </div>
+              ) : auditLogs.length === 0 ? (
+                <div className="empty-state">No audit log entries recorded yet.</div>
+              ) : (
+                <div className="data-table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Date &amp; Time</th>
+                        <th>Action</th>
+                        <th>Actor UID</th>
+                        <th>Target Account UID</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {auditLogs.map((log) => (
+                        <tr key={log.id}>
+                          <td style={{ whiteSpace: 'nowrap' }}>{formatAdminDateTime(log.createdAt)}</td>
+                          <td style={{ fontWeight: 600 }}>{log.action || 'Admin action'}</td>
+                          <td className="mono" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                            {log.actorUid || '—'}
+                          </td>
+                          <td className="mono" style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                            {log.targetId || '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+        </>
+      )}
+
+      {selectedUser && (
+        <div
+          className="admin-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-user-detail-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedUser(null);
+          }}
+        >
+          <div className="admin-modal-card">
+            <div className="admin-modal-head">
+              <div className="admin-modal-identity">
+                <UserAvatar userDoc={selectedUser} size="lg" />
+                <div style={{ minWidth: 0 }}>
+                  <h2 id="admin-user-detail-title" className="admin-modal-name">
+                    {selectedUser.displayName || 'Registered User'}
+                  </h2>
+                  <p className="admin-modal-email">{selectedUser.email || 'No email recorded'}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="topbar-icon-btn"
+                onClick={() => setSelectedUser(null)}
+                aria-label="Close user details"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
             </div>
-            <div className="field-group">
-              <label className="field-label" htmlFor="sa-inst-city">City</label>
-              <input id="sa-inst-city" className="field-input" value={instCity} onChange={(e) => setInstCity(e.target.value)} placeholder="City" />
+
+            <div className="admin-detail-grid">
+              <div className="admin-detail-item" style={{ gridColumn: '1 / -1' }}>
+                <span className="admin-detail-label">Firebase UID</span>
+                <span className="admin-detail-value mono">{selectedUser.uid || selectedUser.id}</span>
+              </div>
+              <div className="admin-detail-item">
+                <span className="admin-detail-label">Authentication Provider</span>
+                <span className="admin-detail-value">{resolveProviderLabel(selectedUser.authProvider)}</span>
+              </div>
+              <div className="admin-detail-item">
+                <span className="admin-detail-label">Account Status</span>
+                <div><StatusBadge status={getUserAccountStatus(selectedUser)} /></div>
+              </div>
+              <div className="admin-detail-item">
+                <span className="admin-detail-label">Registration Date</span>
+                <span className="admin-detail-value">{formatAdminDateTime(selectedUser.createdAt)}</span>
+              </div>
+              <div className="admin-detail-item">
+                <span className="admin-detail-label">Last Login</span>
+                <span className="admin-detail-value">{formatAdminDateTime(selectedUser.lastLoginAt)}</span>
+              </div>
+              <div className="admin-detail-item" style={{ gridColumn: '1 / -1' }}>
+                <span className="admin-detail-label">Email Verification Status</span>
+                <span className="admin-detail-value">
+                  {typeof selectedUser.emailVerified === 'boolean'
+                    ? (selectedUser.emailVerified ? 'Verified' : 'Unverified')
+                    : 'Not recorded'}
+                </span>
+              </div>
+            </div>
+
+            <div className="admin-modal-actions">
+              {!isProtectedAdminUser(selectedUser, user?.uid) && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => requestAccountStatusChange(selectedUser)}
+                  >
+                    {getUserAccountStatus(selectedUser) === 'inactive' ? 'Activate Account' : 'Deactivate Account'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={() => requestDeleteUser(selectedUser)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                    <span>Delete Account</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => setSelectedUser(null)}
+              >
+                Close
+              </button>
             </div>
           </div>
-          <div className="field-group">
-            <label className="field-label" htmlFor="sa-inst-admin">Owner UID (optional)</label>
-            <input id="sa-inst-admin" className="field-input" value={instAdminUid} onChange={(e) => setInstAdminUid(e.target.value)} placeholder="Defaults to your UID" />
-          </div>
-          <button type="submit" className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }}>
-            Save record
-          </button>
-        </form>
-      </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(confirmState)}

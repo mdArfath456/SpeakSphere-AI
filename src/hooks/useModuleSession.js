@@ -24,7 +24,7 @@ import {
 const CACHE_PREFIX = 'ss_mod_session_';
 
 function makeModuleSessionId(uid, dateKey, scope, stageId) {
-  const safeUid = String(uid || 'guest').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 60);
+  const safeUid = String(uid || 'guest_anon').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 60);
   const safeDate = String(dateKey || '').replace(/[^0-9]/g, '').slice(0, 8);
   const safeScope = String(scope || 'all').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20);
   const safeStage = String(stageId || 'default').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
@@ -69,7 +69,7 @@ export function useModuleSession({
   count = 4,
   autoLoad = true,
 }) {
-  const { user, profile, skillProfile, authReady } = useAuth();
+  const { user, profile, skillProfile, authReady, applySkillProfile } = useAuth();
   const resolvedDefault = resolveEducationStage(
     initialStageId || profile?.educationStage,
     profile?.educationalCategory
@@ -219,9 +219,21 @@ export function useModuleSession({
   );
 
   useEffect(() => {
-    if (!autoLoad || !authReady || !user?.uid) return;
+    if (!authReady || !user?.uid) {
+      setSession(null);
+      setSource('');
+      setError('');
+      loadedKeyRef.current = '';
+      return;
+    }
+    if (!autoLoad) return;
     const key = `${user.uid}:${scope}:${stageId}`;
     if (loadedKeyRef.current === key) return;
+    if (loadedKeyRef.current && !loadedKeyRef.current.startsWith(`${user.uid}:`)) {
+      setSession(null);
+      setSource('');
+      setError('');
+    }
     loadedKeyRef.current = key;
     loadSession({ overrideStageId: stageId });
   }, [autoLoad, authReady, user?.uid, scope, stageId, loadSession]);
@@ -249,11 +261,12 @@ export function useModuleSession({
           skill: targetQ.skill,
           activityScore: evaluation.score,
           weight: 0.2,
+          onUpdated: applySkillProfile,
         }).catch(() => {});
       }
       return updated;
     },
-    [session, user, skillProfile]
+    [session, user, skillProfile, applySkillProfile]
   );
 
   const saveCustomSubmission = useCallback(

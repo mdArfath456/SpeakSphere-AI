@@ -21,6 +21,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { AppShell } from '../../components/AppShell.jsx';
+import { SpeakSphereLoader } from '../../components/loader/SpeakSphereLoader.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { isGuestUser } from '../../lib/guestSession.js';
 import {
@@ -609,8 +610,10 @@ export function StoryWorldPage() {
     if (!imgState || imgState.status === 'loading') {
       return (
         <div className="sw-image-skeleton" role="status" aria-live="polite">
-          <Loader2 size={24} className="sw-spin" aria-hidden="true" />
-          <span>{isCover ? 'Creating story cover illustration...' : 'Generating scene illustration...'}</span>
+          <SpeakSphereLoader
+            variant="inline"
+            message={isCover ? 'Creating story cover illustration...' : 'Generating scene illustration...'}
+          />
         </div>
       );
     }

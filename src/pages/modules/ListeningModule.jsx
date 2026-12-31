@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Languages, Play, RefreshCw, Sparkles, Square, Volume2 } from 'lucide-react';
 import { AppShell } from '../../components/AppShell.jsx';
+import { SpeakSphereLoader } from '../../components/loader/SpeakSphereLoader.jsx';
 import { LsrwQuestionList } from '../../components/LsrwQuestionList.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { SUPPORTED_LANGUAGES } from '../../lib/lsrwEngine.js';
@@ -22,7 +23,7 @@ const LISTENING_MODES = [
 ];
 
 export function ListeningModule() {
-  const { user, profile, skillProfile, authReady } = useAuth();
+  const { user, profile, skillProfile, authReady, applySkillProfile } = useAuth();
   const [searchParams] = useSearchParams();
   const paramStage = searchParams.get('stage') || searchParams.get('track') || '';
   const defaultStage = resolveEducationStage(paramStage || profile?.educationStage, profile?.educationalCategory);
@@ -98,6 +99,12 @@ export function ListeningModule() {
   }, [user?.uid, profile?.educationalCategory, skillProfile.listeningLevel, stageId, difficulty, mode]);
 
   useEffect(() => {
+    setActivity(null);
+    savedCompletionRef.current = '';
+    initKeyRef.current = '';
+  }, [user?.uid]);
+
+  useEffect(() => {
     if (!authReady || !user?.uid) return;
     const key = `${user.uid}:${stageId}:${difficulty}:${mode}`;
     if (initKeyRef.current === key) return;
@@ -146,6 +153,7 @@ export function ListeningModule() {
         title: `Listening: ${activity.title}`,
         score: avg,
         minutes: 8,
+        onSkillProfileUpdated: applySkillProfile,
       });
     }
   }
@@ -305,11 +313,11 @@ export function ListeningModule() {
       )}
 
       {loading && (
-        <div className="dq-loading-card" role="status">
-          <Sparkles size={22} color="#7c3aed" aria-hidden="true" />
-          <strong>Generating fresh listening script &amp; linked comprehension questions...</strong>
-          <span>Optimized fast Gemini generation — usually ready in 2–4 seconds.</span>
-        </div>
+        <SpeakSphereLoader
+          variant="module"
+          message="Generating fresh listening script & linked comprehension questions..."
+          subtitle="Optimized fast Gemini generation — usually ready in 2–4 seconds."
+        />
       )}
 
       {!loading && activity && (

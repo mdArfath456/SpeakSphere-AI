@@ -34,7 +34,14 @@ export async function fetchStudentLearningProfile(uid) {
   return snap.exists() ? snap.data() : null;
 }
 
-export async function recordSkillPracticeScore({ user, currentProfile, skill, activityScore, weight = 0.25 }) {
+export async function recordSkillPracticeScore({
+  user,
+  currentProfile,
+  skill,
+  activityScore,
+  weight = 0.25,
+  onUpdated = null,
+}) {
   const scoreField = SKILL_SCORE_KEY[skill];
   const levelField = SKILL_LEVEL_KEY[skill];
   if (!scoreField || !levelField) {
@@ -61,6 +68,10 @@ export async function recordSkillPracticeScore({ user, currentProfile, skill, ac
       ...nextProfile,
       updatedAt: serverTimestamp(),
     });
+  }
+
+  if (typeof onUpdated === 'function') {
+    onUpdated(nextProfile);
   }
 
   return nextProfile;

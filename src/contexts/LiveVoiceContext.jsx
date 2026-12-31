@@ -242,6 +242,33 @@ export function LiveVoiceProvider({ children }) {
     };
   }, [checkHealth, flushAiBuffer, flushUserBuffer, showTransientNotice]);
 
+  // Safely stop an active live voice session if internet drops; never auto-restart mic
+  useEffect(() => {
+    const handleOffline = () => {
+      if (!controllerRef.current?.isActive()) return;
+      flushUserBuffer();
+      flushAiBuffer();
+      controllerRef.current?.end();
+      if (noticeTimerRef.current) {
+        window.clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
+      setNotice('');
+      setIsSessionActive(false);
+      setTransport('');
+      setMicLevel(0);
+      setAiLevel(0);
+      setSessionState(LIVE_VOICE_STATES.CONNECTION_LOST);
+      setErrorCode('OFFLINE');
+      setError(
+        'Your live voice session was interrupted because the internet connection was lost. Please reconnect manually when you are back online.',
+      );
+    };
+
+    window.addEventListener('offline', handleOffline);
+    return () => window.removeEventListener('offline', handleOffline);
+  }, [flushAiBuffer, flushUserBuffer]);
+
   // Cleanly tear down if user signs out or changes account
   useEffect(() => {
     const prev = prevUserIdRef.current;

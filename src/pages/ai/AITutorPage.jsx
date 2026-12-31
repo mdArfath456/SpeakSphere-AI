@@ -68,6 +68,8 @@ export function AITutorPage() {
 
   useEffect(() => {
     let active = true;
+    setSavedHistory([]);
+    setStudentMistakes([]);
     async function hydrate() {
       if (!user?.uid) return;
       const [convos, mistakes] = await Promise.all([

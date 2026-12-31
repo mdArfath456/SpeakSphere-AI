@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Calendar, Languages, RefreshCw, Sparkles, Target, Zap } from 'lucide-react';
 import { AppShell } from '../components/AppShell.jsx';
+import { SpeakSphereLoader } from '../components/loader/SpeakSphereLoader.jsx';
 import { DynamicQuestionCard } from '../components/DynamicQuestionCard.jsx';
 import { MissionCard } from '../components/MissionCard.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -26,7 +27,7 @@ import { recordSkillPracticeScore } from '../services/studentLearningProfileServ
 import { awardVerifiedXp } from '../services/learningLabService.js';
 
 export function MissionsPage() {
-  const { user, profile, skillProfile, authReady, updateUserProfile } = useAuth();
+  const { user, profile, skillProfile, authReady, updateUserProfile, applySkillProfile } = useAuth();
   const defaultStage = resolveEducationStage(profile?.educationStage, profile?.educationalCategory);
 
   const [activeTab, setActiveTab] = useState('missions'); // 'missions' | 'questions'
@@ -126,9 +127,32 @@ export function MissionsPage() {
   );
 
   useEffect(() => {
-    if (!authReady || !user?.uid) return;
+    if (!authReady || !user?.uid) {
+      setMissionSession(null);
+      setMissionSource('');
+      setPastMissions([]);
+      setSession(null);
+      setSessionSource('');
+      setPastSessions([]);
+      setXpToast('');
+      setMissionsError('');
+      setError('');
+      loadedMissionsUidRef.current = '';
+      loadedQuestionsUidRef.current = '';
+      return;
+    }
     if (loadedMissionsUidRef.current !== user.uid) {
+      setMissionSession(null);
+      setMissionSource('');
+      setPastMissions([]);
+      setSession(null);
+      setSessionSource('');
+      setPastSessions([]);
+      setXpToast('');
+      setMissionsError('');
+      setError('');
       loadedMissionsUidRef.current = user.uid;
+      loadedQuestionsUidRef.current = '';
       loadMissions();
     }
   }, [authReady, user?.uid, loadMissions]);
@@ -173,6 +197,7 @@ export function MissionsPage() {
           skill: mission.skill,
           activityScore: score,
           weight: 0.2,
+          onUpdated: applySkillProfile,
         });
       } catch {
         // non-fatal
@@ -225,6 +250,7 @@ export function MissionsPage() {
           skill: targetQ.skill,
           activityScore: evaluation.score,
           weight: 0.2,
+          onUpdated: applySkillProfile,
         });
       } catch {
         // non-fatal
@@ -394,11 +420,11 @@ export function MissionsPage() {
           )}
 
           {missionsLoading && (
-            <div className="dq-loading-card" role="status">
-              <Sparkles size={22} color="#7c3aed" aria-hidden="true" />
-              <strong>Creating your personalized LSRW daily missions...</strong>
-              <span>Balancing your stage, goals, and recent mistake history.</span>
-            </div>
+            <SpeakSphereLoader
+              variant="module"
+              message="Creating your personalized LSRW daily missions..."
+              subtitle="Balancing your stage, goals, and recent mistake history."
+            />
           )}
 
           {!missionsLoading && missions.length > 0 && (
@@ -522,10 +548,10 @@ export function MissionsPage() {
           )}
 
           {loading && (
-            <div className="dq-loading-card" role="status">
-              <Sparkles size={22} color="#7c3aed" aria-hidden="true" />
-              <strong>Preparing your personalized Gemini question set...</strong>
-            </div>
+            <SpeakSphereLoader
+              variant="module"
+              message="Preparing your personalized question set..."
+            />
           )}
 
           {!loading && questions.length > 0 && (

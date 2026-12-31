@@ -17,7 +17,7 @@ import {
 export function DebateArenaPage() {
   const { user, profile } = useAuth();
   const stage = resolveEducationStage(profile?.educationStage, profile?.educationalCategory);
-  const canModerate = ['teacher', 'school_admin', 'college_admin', 'super_admin'].includes(profile?.role);
+  const canModerate = profile?.role === 'super_admin';
 
   const [topics, setTopics] = useState(DEBATE_TOPICS);
   const [topic, setTopic] = useState(DEBATE_TOPICS[0]);

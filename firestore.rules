@@ -99,7 +99,11 @@ service cloud.firestore {
         (!('institutionId' in d) || (d.institutionId is string && d.institutionId.size() <= 128)) &&
         (!('classId' in d) || (d.classId is string && d.classId.size() <= 128)) &&
         (!('streakDays' in d) || (d.streakDays is int && d.streakDays >= 0 && d.streakDays <= 10000)) &&
-        (!('xp' in d) || (d.xp is int && d.xp >= 0 && d.xp <= 10000000));
+        (!('xp' in d) || (d.xp is int && d.xp >= 0 && d.xp <= 10000000)) &&
+        (!('photoURL' in d) || (d.photoURL is string && d.photoURL.size() <= 500 && (d.photoURL == '' || d.photoURL.matches('^https?://.*')))) &&
+        (!('authProvider' in d) || (d.authProvider is string && d.authProvider.size() <= 64)) &&
+        (!('emailVerified' in d) || d.emailVerified is bool) &&
+        (!('lastLoginAt' in d) || d.lastLoginAt is timestamp);
     }
 
     function isValidSkillProfile(d) {
@@ -205,12 +209,14 @@ service cloud.firestore {
       allow list: if isSuperAdmin();
       allow create: if isValidId(userId) && isVerified() && isOwner(userId) &&
         incoming().keys().hasAll(['uid', 'displayName', 'email', 'role', 'preferredLanguage', 'onboardingComplete', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['uid', 'displayName', 'email', 'role', 'preferredLanguage', 'educationStage', 'educationalCategory', 'institutionName', 'courseOrStream', 'department', 'section', 'englishExperience', 'learningGoals', 'accountStatus', 'institutionId', 'classId', 'onboardingComplete', 'streakDays', 'xp', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'displayName', 'email', 'role', 'preferredLanguage', 'educationStage', 'educationalCategory', 'institutionName', 'courseOrStream', 'department', 'section', 'englishExperience', 'learningGoals', 'accountStatus', 'institutionId', 'classId', 'onboardingComplete', 'streakDays', 'xp', 'photoURL', 'authProvider', 'emailVerified', 'lastLoginAt', 'createdAt', 'updatedAt']) &&
         isValidUserProfile(incoming()) &&
         (!('accountStatus' in incoming()) || incoming().accountStatus == 'active') &&
         incoming().uid == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
+        (!('lastLoginAt' in incoming()) || incoming().lastLoginAt == request.time) &&
+        (!('emailVerified' in incoming()) || incoming().emailVerified == request.auth.token.email_verified) &&
         (isSelfRegisterRole(incoming().role) || (incoming().role == 'super_admin' && 'email' in request.auth.token && request.auth.token.email.lower() == 'arfath12356@gmail.com'));
       allow update: if isValidId(userId) && isVerified() && isValidUserProfile(incoming()) && (
         (isOwner(userId) &&
@@ -218,7 +224,9 @@ service cloud.firestore {
           incoming().role == existing().role &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'educationStage', 'educationalCategory', 'institutionName', 'courseOrStream', 'department', 'section', 'englishExperience', 'learningGoals', 'onboardingComplete', 'streakDays', 'xp', 'updatedAt'])) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'educationStage', 'educationalCategory', 'institutionName', 'courseOrStream', 'department', 'section', 'englishExperience', 'learningGoals', 'onboardingComplete', 'streakDays', 'xp', 'photoURL', 'authProvider', 'emailVerified', 'lastLoginAt', 'updatedAt']) &&
+          (!('lastLoginAt' in incoming().diff(existing()).affectedKeys()) || incoming().lastLoginAt == request.time) &&
+          (!('emailVerified' in incoming().diff(existing()).affectedKeys()) || incoming().emailVerified == request.auth.token.email_verified)) ||
         (isSuperAdmin() &&
           incoming().uid == existing().uid &&
           incoming().createdAt == existing().createdAt &&

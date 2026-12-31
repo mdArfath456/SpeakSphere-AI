@@ -1,0 +1,95 @@
+/* ==========================================================================
+   SpeakSphere AI — Global Lightweight Scroll Reveal System
+   GPU-accelerated transform & opacity transitions only (zero layout shift).
+   Fail-safe by default: content remains visible unless `.sr-ready` is applied
+   by IntersectionObserver when reduced motion is not requested.
+   ========================================================================== */
+
+.sr-ready {
+  --sr-duration: 620ms;
+  --sr-delay: 0ms;
+  --sr-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0;
+  transition:
+    opacity var(--sr-duration) var(--sr-ease) var(--sr-delay),
+    transform var(--sr-duration) var(--sr-ease) var(--sr-delay);
+  will-change: opacity, transform;
+}
+
+.sr-ready.sr-fade-up {
+  transform: translate3d(0, 22px, 0);
+}
+
+.sr-ready.sr-fade-left {
+  transform: translate3d(-24px, 0, 0);
+}
+
+.sr-ready.sr-fade-right {
+  transform: translate3d(24px, 0, 0);
+}
+
+.sr-ready.sr-scale {
+  transform: translate3d(0, 14px, 0) scale(0.96);
+}
+
+.sr-ready.sr-image {
+  transform: translate3d(0, 18px, 0) scale(0.975);
+  --sr-duration: 720ms;
+}
+
+.sr-ready.sr-heading {
+  transform: translate3d(0, 16px, 0);
+  --sr-duration: 560ms;
+}
+
+.sr-ready.sr-section {
+  transform: translate3d(0, 18px, 0);
+  --sr-duration: 680ms;
+}
+
+.sr-ready.sr-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* After reveal, clear will-change so idle pages stay light on mobile GPU memory */
+.sr-ready.sr-settled {
+  will-change: auto;
+}
+
+/* Never interfere with fixed widgets, navigation, dialogs, loaders, or print */
+.floating-voice-tutor,
+.app-sidebar,
+.app-topbar,
+.mobile-bottom-nav,
+.admin-modal-backdrop,
+.ss-loader-overlay,
+.offline-fallback {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sr-ready,
+  .sr-ready.sr-fade-up,
+  .sr-ready.sr-fade-left,
+  .sr-ready.sr-fade-right,
+  .sr-ready.sr-scale,
+  .sr-ready.sr-image,
+  .sr-ready.sr-heading,
+  .sr-ready.sr-section,
+  .sr-ready.sr-visible {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+    will-change: auto !important;
+  }
+}
+
+@media print {
+  .sr-ready {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

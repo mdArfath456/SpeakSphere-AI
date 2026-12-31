@@ -14,6 +14,7 @@ import './styles/phase5.css';
 import './styles/live-voice.css';
 import './styles/storyworld.css';
 import './styles/pwa.css';
+import './styles/scrollReveal.css';
 import App from './App.jsx';
 
 if ('serviceWorker' in navigator && typeof window !== 'undefined') {

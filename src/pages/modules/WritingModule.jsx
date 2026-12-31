@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Languages, RefreshCw, Sparkles } from 'lucide-react';
 import { AppShell } from '../../components/AppShell.jsx';
+import { SpeakSphereLoader } from '../../components/loader/SpeakSphereLoader.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { SUPPORTED_LANGUAGES } from '../../lib/lsrwEngine.js';
 import { isGuestUser } from '../../lib/guestSession.js';
@@ -25,7 +26,7 @@ const WRITING_TYPES = [
 ];
 
 export function WritingModule() {
-  const { user, profile, skillProfile, authReady } = useAuth();
+  const { user, profile, skillProfile, authReady, applySkillProfile } = useAuth();
   const [searchParams] = useSearchParams();
   const paramStage = searchParams.get('stage') || searchParams.get('track') || '';
   const defaultStage = resolveEducationStage(paramStage || profile?.educationStage, profile?.educationalCategory);
@@ -125,6 +126,7 @@ export function WritingModule() {
         title: `Writing (${writingType}): ${activity?.title || 'Practice'}`,
         score: overall,
         minutes: 12,
+        onSkillProfileUpdated: applySkillProfile,
       });
 
       const firstFix = data.corrections?.[0];
@@ -265,11 +267,11 @@ export function WritingModule() {
       )}
 
       {loading && (
-        <div className="dq-loading-card" role="status">
-          <Sparkles size={22} color="#7c3aed" aria-hidden="true" />
-          <strong>Generating a fresh {writingType} assignment tailored to your level...</strong>
-          <span>Includes instructions, hints, grammar focus, and evaluation criteria.</span>
-        </div>
+        <SpeakSphereLoader
+          variant="module"
+          message={`Generating a fresh ${writingType} assignment tailored to your level...`}
+          subtitle="Includes instructions, hints, grammar focus, and evaluation criteria."
+        />
       )}
 
       {!loading && activity && (

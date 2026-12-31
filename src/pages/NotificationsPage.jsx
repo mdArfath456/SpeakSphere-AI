@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bell, Check } from 'lucide-react';
 import { collection, doc, getDocs, limit, query, updateDoc, where } from 'firebase/firestore';
 import { AppShell } from '../components/AppShell.jsx';
+import { SpeakSphereLoader } from '../components/loader/SpeakSphereLoader.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { db } from '../firebase/config.js';
 import { isGuestUser } from '../lib/guestSession.js';
@@ -13,18 +14,20 @@ export function NotificationsPage() {
 
   useEffect(() => {
     let active = true;
+    setItems([]);
     async function load() {
       if (!user || !user.emailVerified || isGuestUser(user)) {
         setLoading(false);
         return;
       }
+      setLoading(true);
       try {
         const q = query(collection(db, 'notifications'), where('ownerId', '==', user.uid), limit(40));
         const snap = await getDocs(q);
         if (!active) return;
         setItems(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
       } catch {
-        setItems([]);
+        if (active) setItems([]);
       } finally {
         if (active) setLoading(false);
       }
@@ -60,7 +63,9 @@ export function NotificationsPage() {
 
       <section className="surface-card">
         {loading ? (
-          <p className="meta-row">Loading notifications...</p>
+          <div style={{ padding: '12px 0' }}>
+            <SpeakSphereLoader variant="inline" message="Loading notifications..." />
+          </div>
         ) : items.length === 0 ? (
           <div className="empty-state">
             <Bell size={22} aria-hidden="true" />

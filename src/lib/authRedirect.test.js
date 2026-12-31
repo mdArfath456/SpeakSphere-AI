@@ -43,22 +43,35 @@ test('getDashboardPathForRole sends admin to /super-admin and learners/guests to
   assert.equal(getDashboardPathForRole('unknown_role'), '/student');
 });
 
-test('isRoleAllowedOnPath blocks students/guests from admin/settings/onboarding routes and allows super_admin everywhere', () => {
+test('isRoleAllowedOnPath strictly separates Master Admin routes from learner routes', () => {
   assert.equal(isRoleAllowedOnPath('student', '/super-admin'), false);
-  assert.equal(isRoleAllowedOnPath('student', '/teacher'), false);
+  assert.equal(isRoleAllowedOnPath('student', '/super-admin/users'), false);
+  assert.equal(isRoleAllowedOnPath('student', '/placement'), true);
   assert.equal(isRoleAllowedOnPath('student', '/ai/storyworld'), true);
   assert.equal(isRoleAllowedOnPath('student', '/missions'), true);
   assert.equal(isRoleAllowedOnPath('student', '/settings'), true);
   assert.equal(isRoleAllowedOnPath('guest', '/student'), true);
+  assert.equal(isRoleAllowedOnPath('guest', '/placement'), true);
   assert.equal(isRoleAllowedOnPath('guest', '/ai/storyworld'), true);
   assert.equal(isRoleAllowedOnPath('guest', '/missions'), true);
   assert.equal(isRoleAllowedOnPath('guest', '/settings'), false);
   assert.equal(isRoleAllowedOnPath('guest', '/onboarding'), false);
   assert.equal(isRoleAllowedOnPath('guest', '/super-admin'), false);
-  assert.equal(isRoleAllowedOnPath('guest', '/teacher'), false);
+  assert.equal(isRoleAllowedOnPath('guest', '/super-admin/users'), false);
   assert.equal(isRoleAllowedOnPath('super_admin', '/super-admin'), true);
-  assert.equal(isRoleAllowedOnPath('super_admin', '/student'), true);
-  assert.equal(isRoleAllowedOnPath('teacher', '/teacher'), true);
+  assert.equal(isRoleAllowedOnPath('super_admin', '/super-admin/users'), true);
+  assert.equal(isRoleAllowedOnPath('super_admin', '/settings'), true);
+  assert.equal(isRoleAllowedOnPath('super_admin', '/student'), false);
+  assert.equal(isRoleAllowedOnPath('super_admin', '/learner'), false);
+  assert.equal(isRoleAllowedOnPath('super_admin', '/placement'), false);
+  assert.equal(isRoleAllowedOnPath('super_admin', '/learn/listening'), false);
+  assert.equal(isRoleAllowedOnPath('super_admin', '/ai/tutor'), false);
+  assert.equal(isRoleAllowedOnPath('super_admin', '/ai/live-voice'), false);
+  assert.equal(isRoleAllowedOnPath('super_admin', '/missions'), false);
+  assert.equal(isRoleAllowedOnPath('super_admin', '/curriculum'), false);
+  assert.equal(isRoleAllowedOnPath('super_admin', '/notifications'), false);
+  assert.equal(isRoleAllowedOnPath('teacher', '/student'), true);
+  assert.equal(isRoleAllowedOnPath('teacher', '/super-admin'), false);
 });
 
 test('resolvePostLoginPath preserves requested protected destination when permitted', () => {
@@ -69,6 +82,14 @@ test('resolvePostLoginPath preserves requested protected destination when permit
   assert.equal(
     resolvePostLoginPath({ role: 'student', onboardingComplete: true, requestedFrom: '/super-admin' }),
     '/student',
+  );
+  assert.equal(
+    resolvePostLoginPath({ role: 'super_admin', onboardingComplete: true, requestedFrom: '/student' }),
+    '/super-admin',
+  );
+  assert.equal(
+    resolvePostLoginPath({ role: 'super_admin', onboardingComplete: true, requestedFrom: '/super-admin/users' }),
+    '/super-admin/users',
   );
   assert.equal(
     resolvePostLoginPath({ role: 'super_admin', onboardingComplete: true, requestedFrom: '/' }),
@@ -102,6 +123,10 @@ test('resolveRouteAccess handles loading, unauthenticated, profile-error, suspen
   );
   assert.equal(
     resolveRouteAccess({ authReady: true, user: { uid: 'u1', email: 'a@b.com' }, profile: { role: 'student' }, allowedRoles: ['super_admin'] }),
+    'forbidden',
+  );
+  assert.equal(
+    resolveRouteAccess({ authReady: true, user: { uid: 'u1', email: 'a@b.com' }, profile: { role: 'super_admin' }, allowedRoles: ['student', 'learner', 'guest'] }),
     'forbidden',
   );
   assert.equal(

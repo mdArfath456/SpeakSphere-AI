@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark.jsx';
 import { ContactLinksList, ContactSection } from '../components/ContactSection.jsx';
+import { FloatingVoiceTutor } from '../components/FloatingVoiceTutor/FloatingVoiceTutor.jsx';
 import { CREATOR_INFO } from '../lib/contactInfo.js';
 import { MEDIA_ASSETS } from '../data/curriculum.js';
 
@@ -239,21 +240,6 @@ export function LandingPage() {
                     alt="Learners practising spoken English communication with confidence"
                     referrerPolicy="no-referrer"
                   />
-                </div>
-              </div>
-              <div className="hero-float-tile" aria-hidden="true">
-                <div className="hero-float-orb">
-                  <span className="hero-float-bar" style={{ height: 10 }} />
-                  <span className="hero-float-bar" style={{ height: 18 }} />
-                  <span className="hero-float-bar" style={{ height: 13 }} />
-                </div>
-                <div>
-                  <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)' }}>
-                    Live Voice Tutor
-                  </div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                    Natural two-way speaking practice
-                  </div>
                 </div>
               </div>
             </div>
@@ -509,6 +495,7 @@ export function LandingPage() {
           </div>
         </div>
       </footer>
+      <FloatingVoiceTutor />
     </div>
   );
 }

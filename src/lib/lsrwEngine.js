@@ -11,11 +11,7 @@ export const SKILLS = ['listening', 'speaking', 'reading', 'writing'];
 export const SUPPORTED_LANGUAGES = ['English', 'Telugu', 'Hindi', 'Tamil', 'Kannada', 'Malayalam', 'Marathi'];
 
 export const ROLE_META = {
-  super_admin: { label: 'Super Admin', home: '/super-admin' },
-  school_admin: { label: 'School Admin', home: '/school-admin' },
-  college_admin: { label: 'College Admin', home: '/college-admin' },
-  teacher: { label: 'Teacher / Faculty', home: '/teacher' },
-  parent: { label: 'Parent / Guardian', home: '/parent' },
+  super_admin: { label: 'Master Admin', home: '/super-admin' },
   student: { label: 'Student', home: '/student' },
   learner: { label: 'Individual Learner', home: '/learner' },
   guest: { label: 'Guest', home: '/student' },
@@ -24,7 +20,6 @@ export const ROLE_META = {
 export const SELF_REGISTER_ROLES = [
   { id: 'student', label: 'Student', description: 'Classes 1–12, Intermediate, UG & PG learners.' },
   { id: 'learner', label: 'Individual Learner', description: 'Graduates, job seekers, and working professionals.' },
-  { id: 'parent', label: 'Parent / Guardian', description: 'Track verified children and weekly LSRW reports.' },
 ];
 
 export function scoreToLevel(score) {

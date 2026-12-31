@@ -113,7 +113,7 @@ export function PlacementPage() {
               <span style={{ fontWeight: 700, color: 'var(--violet-700)' }}>{item.level}</span>
               <span className="meta-row">CEFR est. {levelToCefrEstimate(item.level)}</span>
               <div className="progress-track">
-                <div className="progress-fill" style={{ transform: `scaleX(${Math.max(0.05, item.score / 100)})` }} />
+                <div className="progress-fill" style={{ transform: `scaleX(${Math.max(0, Math.min(1, item.score / 100))})` }} />
               </div>
             </div>
           ))}

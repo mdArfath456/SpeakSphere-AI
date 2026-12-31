@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { WifiOff } from 'lucide-react';
 import { BrandMark } from './BrandMark.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall.js';
+import { usePWAInstall } from '../hooks/usePWAInstall.js';
 import { getInstallActionState, shouldShowInstallPopup } from '../lib/pwaInstall.js';
 
 /**
@@ -93,16 +93,16 @@ export function PWAInstallPrompt() {
 }
 
 /**
- * Subtle offline notice — honestly notes that AI features and cloud sync need connectivity.
+ * Subtle backend-unavailable notice shown ONLY while the user's internet works
+ * (full offline disconnections use the animated Living Book OfflineFallback overlay).
  */
-export function OfflineBanner() {
-  const isOnline = useOnlineStatus();
-  if (isOnline) return null;
+export function OfflineBanner({ backendUnavailable = false } = {}) {
+  if (!backendUnavailable) return null;
 
   return (
     <div className="pwa-offline-banner no-print" role="status" aria-live="polite">
       <WifiOff size={15} aria-hidden="true" />
-      <span>You're offline. AI features and cloud sync require an internet connection.</span>
+      <span>AI services are temporarily unreachable. You can continue browsing while we reconnect.</span>
     </div>
   );
 }

@@ -69,18 +69,12 @@ test('shouldShowInstallPopup shows for normal learners and hides for logged-out 
 
   assert.equal(isAdminAccount({ user: masterAdmin, profile: masterProfile }), true);
   assert.equal(shouldShowInstallPopup({ authReady: true, user: masterAdmin, profile: masterProfile, pathname: '/student' }), false);
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: student, profile: { role: 'school_admin' }, pathname: '/student' }), false);
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: student, profile: { role: 'college_admin' }, pathname: '/student' }), false);
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: student, profile: { role: 'teacher' }, pathname: '/student' }), false);
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: student, profile: { role: 'parent' }, pathname: '/student' }), false);
   assert.equal(shouldShowInstallPopup({ authReady: true, user: { uid: 'guest_1', isGuest: true }, profile: { role: 'guest', isGuest: true }, pathname: '/student' }), false);
 
   assert.equal(isExcludedInstallPath('/'), true);
   assert.equal(isExcludedInstallPath('/login'), true);
   assert.equal(isExcludedInstallPath('/onboarding'), true);
   assert.equal(isExcludedInstallPath('/super-admin'), true);
-  assert.equal(isExcludedInstallPath('/school-admin'), true);
-  assert.equal(isExcludedInstallPath('/college-admin'), true);
   assert.equal(isExcludedInstallPath('/student'), false);
   assert.equal(isExcludedInstallPath('/learner'), false);
 

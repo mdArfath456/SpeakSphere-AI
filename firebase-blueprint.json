@@ -24,6 +24,10 @@
         "onboardingComplete": { "type": "boolean" },
         "streakDays": { "type": "integer" },
         "xp": { "type": "integer" },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "authProvider": { "type": "string", "maxLength": 64 },
+        "emailVerified": { "type": "boolean" },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

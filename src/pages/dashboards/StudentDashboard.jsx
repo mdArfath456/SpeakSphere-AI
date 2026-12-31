@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import {
@@ -24,10 +24,12 @@ import {
   YAxis,
 } from 'recharts';
 import { AppShell } from '../../components/AppShell.jsx';
+import { SpeakSphereLoader } from '../../components/loader/SpeakSphereLoader.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { db } from '../../firebase/config.js';
 import { getGuestActivities, isGuestUser } from '../../lib/guestSession.js';
 import { buildSkillMasteryMap, detectLearningGaps, generateStudyPlan } from '../../lib/lsrwEngine.js';
+import { computeDashboardMetrics } from '../../lib/progressStats.js';
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -37,51 +39,73 @@ function getGreeting() {
 }
 
 export function StudentDashboard({ mode = 'student' }) {
-  const { user, profile, skillProfile } = useAuth();
+  const { user, profile, skillProfile, skillProfileError, retryLoadProfile } = useAuth();
   const [recentActivities, setRecentActivities] = useState([]);
   const [loadingActivities, setLoadingActivities] = useState(true);
+  const [activitiesError, setActivitiesError] = useState('');
 
-  useEffect(() => {
-    let active = true;
-    async function loadRecent() {
-      if (!user) {
-        if (active) setLoadingActivities(false);
-        return;
+  const loadRecent = useCallback(async (isCancelled = () => false) => {
+    if (!user?.uid) {
+      if (!isCancelled()) {
+        setRecentActivities([]);
+        setActivitiesError('');
+        setLoadingActivities(false);
       }
-      if (isGuestUser(user)) {
-        if (active) {
-          setRecentActivities(getGuestActivities().slice(0, 12));
-          setLoadingActivities(false);
-        }
-        return;
-      }
-      setLoadingActivities(true);
-      try {
-        const q = query(collection(db, 'dailyActivities'), where('ownerId', '==', user.uid), limit(12));
-        const snap = await getDocs(q);
-        if (!active) return;
-        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        rows.sort((a, b) => {
-          const ta = a.createdAt?.toMillis?.() || 0;
-          const tb = b.createdAt?.toMillis?.() || 0;
-          return tb - ta;
-        });
-        setRecentActivities(rows);
-      } catch {
-        if (active) setRecentActivities([]);
-      } finally {
-        if (active) setLoadingActivities(false);
-      }
+      return;
     }
-    loadRecent();
-    return () => {
-      active = false;
-    };
+    if (isGuestUser(user)) {
+      if (!isCancelled()) {
+        setRecentActivities(getGuestActivities().slice(0, 100));
+        setActivitiesError('');
+        setLoadingActivities(false);
+      }
+      return;
+    }
+    if (!isCancelled()) {
+      setLoadingActivities(true);
+      setActivitiesError('');
+    }
+    try {
+      const q = query(collection(db, 'dailyActivities'), where('ownerId', '==', user.uid), limit(100));
+      const snap = await getDocs(q);
+      if (isCancelled()) return;
+      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      rows.sort((a, b) => {
+        const ta = a.createdAt?.toMillis?.() || (Date.parse(a.createdAt) || 0);
+        const tb = b.createdAt?.toMillis?.() || (Date.parse(b.createdAt) || 0);
+        return tb - ta;
+      });
+      setRecentActivities(rows);
+      setActivitiesError('');
+    } catch {
+      if (!isCancelled()) {
+        setRecentActivities([]);
+        setActivitiesError('Could not load your learning activity from the database. Please retry.');
+      }
+    } finally {
+      if (!isCancelled()) setLoadingActivities(false);
+    }
   }, [user]);
 
-  const gapReport = detectLearningGaps(skillProfile);
-  const plan = generateStudyPlan(skillProfile);
-  const masteryMap = buildSkillMasteryMap(skillProfile);
+  // Immediately clear previous user's activities whenever UID changes to prevent cross-account flash.
+  useEffect(() => {
+    let cancelled = false;
+    setRecentActivities([]);
+    setActivitiesError('');
+    setLoadingActivities(Boolean(user?.uid));
+    loadRecent(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.uid, loadRecent]);
+
+  const metrics = useMemo(
+    () => computeDashboardMetrics({ profile, skillProfile, activities: recentActivities }),
+    [profile, skillProfile, recentActivities],
+  );
+  const gapReport = useMemo(() => detectLearningGaps(skillProfile), [skillProfile]);
+  const plan = useMemo(() => generateStudyPlan(skillProfile), [skillProfile]);
+  const masteryMap = useMemo(() => buildSkillMasteryMap(skillProfile), [skillProfile]);
 
   const skillCards = [
     {
@@ -118,11 +142,6 @@ export function StudentDashboard({ mode = 'student' }) {
     },
   ];
 
-  const totalMinutesLogged = useMemo(
-    () => recentActivities.reduce((sum, item) => sum + (Number(item.minutes) || 0), 0),
-    [recentActivities],
-  );
-
   const activityTrendData = useMemo(() => {
     const scored = recentActivities
       .filter((item) => Number.isFinite(Number(item.score)))
@@ -136,7 +155,8 @@ export function StudentDashboard({ mode = 'student' }) {
   }, [recentActivities]);
 
   const firstName = profile?.displayName?.split(' ')[0] || 'Learner';
-  const focusRoute = `/learn/${gapReport.weakestSkill || 'speaking'}`;
+  const focusRoute = metrics.hasSkillScores ? `/learn/${metrics.weakestSkill}` : '/placement';
+  const showNewUserBanner = !loadingActivities && !activitiesError && !skillProfileError && !metrics.hasAnyProgress;
 
   return (
     <AppShell title={mode === 'learner' ? 'Learner Dashboard' : 'Dashboard'}>
@@ -147,23 +167,50 @@ export function StudentDashboard({ mode = 'student' }) {
             {getGreeting()}, {firstName}
           </h1>
           <p className="dashboard-welcome-sub">
-            Steady daily practice builds lasting fluency. Your current priority skill is{' '}
-            <strong style={{ color: 'var(--text-primary)', textTransform: 'capitalize' }}>
-              {gapReport.weakestSkill}
-            </strong>
-            .
+            {showNewUserBanner ? (
+              'Welcome! Your English learning journey starts here. Complete your first lesson to begin tracking your progress.'
+            ) : metrics.hasSkillScores ? (
+              <>
+                Steady daily practice builds lasting fluency. Your current priority skill is{' '}
+                <strong style={{ color: 'var(--text-primary)', textTransform: 'capitalize' }}>
+                  {metrics.weakestSkill}
+                </strong>
+                .
+              </>
+            ) : (
+              'Great start! Keep completing daily lessons to unlock personalized skill priorities.'
+            )}
           </p>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
           <Link to="/missions" className="btn btn-secondary">
             Daily Missions
           </Link>
+          <Link to="/ai/tutor" className="btn btn-secondary">
+            Open AI Tutor
+          </Link>
           <Link to={focusRoute} className="btn btn-primary">
-            <span>Continue Learning</span>
+            <span>{metrics.hasSkillScores ? 'Continue Learning' : 'Start Placement Check'}</span>
             <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </div>
       </section>
+
+      {(skillProfileError || activitiesError) && (
+        <div className="alert alert-error" role="alert" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <span>{skillProfileError || activitiesError}</span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              if (skillProfileError) retryLoadProfile();
+              if (activitiesError) loadRecent();
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* 4 Real-Data KPI Cards */}
       <div className="kpi-grid">
@@ -174,8 +221,10 @@ export function StudentDashboard({ mode = 'student' }) {
               <Flame size={17} />
             </span>
           </div>
-          <span className="kpi-value">{profile?.streakDays || 1} day{(profile?.streakDays || 1) === 1 ? '' : 's'}</span>
-          <span className="kpi-detail">{profile?.xp || 0} XP earned</span>
+          <span className="kpi-value">
+            {loadingActivities ? '—' : `${metrics.streakDays} day${metrics.streakDays === 1 ? '' : 's'}`}
+          </span>
+          <span className="kpi-detail">{metrics.xp} XP earned</span>
         </div>
 
         <div className="kpi-card">
@@ -185,7 +234,7 @@ export function StudentDashboard({ mode = 'student' }) {
               <Clock size={17} />
             </span>
           </div>
-          <span className="kpi-value">{totalMinutesLogged} min</span>
+          <span className="kpi-value">{loadingActivities ? '—' : `${metrics.totalMinutesLogged} min`}</span>
           <span className="kpi-detail">Weekly target: {plan.weeklyGoalMinutes} min</span>
         </div>
 
@@ -196,7 +245,7 @@ export function StudentDashboard({ mode = 'student' }) {
               <CheckCircle2 size={17} />
             </span>
           </div>
-          <span className="kpi-value">{recentActivities.length}</span>
+          <span className="kpi-value">{loadingActivities ? '—' : metrics.lessonsLogged}</span>
           <span className="kpi-detail">Recent completed sessions</span>
         </div>
 
@@ -207,9 +256,13 @@ export function StudentDashboard({ mode = 'student' }) {
               <TrendingUp size={17} />
             </span>
           </div>
-          <span className="kpi-value">{gapReport.averageScore}%</span>
+          <span className="kpi-value">{metrics.overallProgress}%</span>
           <span className="kpi-detail">
-            Strongest: <span style={{ textTransform: 'capitalize' }}>{gapReport.strongestSkill}</span>
+            {metrics.hasSkillScores ? (
+              <>Strongest: <span style={{ textTransform: 'capitalize' }}>{metrics.strongestSkill}</span></>
+            ) : (
+              'Complete a lesson to begin'
+            )}
           </span>
         </div>
       </div>
@@ -238,7 +291,7 @@ export function StudentDashboard({ mode = 'student' }) {
                 </span>
               </div>
               <div className="progress-track">
-                <div className="progress-fill" style={{ transform: `scaleX(${Math.max(0.04, card.score / 100)})` }} />
+                <div className="progress-fill" style={{ transform: `scaleX(${Math.max(0, Math.min(1, card.score / 100))})` }} />
               </div>
             </Link>
           );
@@ -253,7 +306,12 @@ export function StudentDashboard({ mode = 'student' }) {
             <span className="meta-row">Based on your completed sessions</span>
           </div>
           {loadingActivities ? (
-            <div className="empty-state" style={{ minHeight: 240 }}>Loading your activity history...</div>
+            <SpeakSphereLoader
+              variant="dashboard"
+              message="Loading your learning dashboard..."
+              subtitle="Fetching your completed sessions and personal scores."
+              minHeight={240}
+            />
           ) : activityTrendData.length >= 2 ? (
             <div className="chart-box">
               <ResponsiveContainer width="100%" height="100%">

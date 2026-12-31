@@ -25,7 +25,7 @@ const FOCUS_TYPES = [
 ];
 
 export function SimulatorPage() {
-  const { user, profile, skillProfile, updateUserProfile } = useAuth();
+  const { user, profile, skillProfile, updateUserProfile, applySkillProfile } = useAuth();
   const [scenarios, setScenarios] = useState(SIMULATOR_SCENARIOS_FULL);
   const [scenarioId, setScenarioId] = useState(SIMULATOR_SCENARIOS_FULL[0].id);
   const [personality, setPersonality] = useState(CONVERSATION_PERSONALITIES[0]);
@@ -248,6 +248,7 @@ export function SimulatorPage() {
           skill: 'speaking',
           activityScore: result.overallScore,
           weight: 0.2,
+          onUpdated: applySkillProfile,
         });
         await awardVerifiedXp({
           currentXp: profile?.xp ?? 0,

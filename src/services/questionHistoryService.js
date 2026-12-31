@@ -14,7 +14,7 @@ const MAX_LEDGER_FINGERPRINTS = 160;
 const STORAGE_PREFIX = 'ss_qhist_';
 
 function storageKey(uid, skill) {
-  const safeUid = String(uid || 'guest').replace(/[^a-zA-Z0-9_-]/g, '');
+  const safeUid = String(uid || 'guest_anon').replace(/[^a-zA-Z0-9_-]/g, '');
   const safeSkill = String(skill || 'general').replace(/[^a-zA-Z0-9_-]/g, '');
   return `${STORAGE_PREFIX}${safeUid}_${safeSkill}`;
 }

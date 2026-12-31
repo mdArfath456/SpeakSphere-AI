@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -25,6 +25,11 @@ import {
   registerGuestTokenRefresher,
   setGuestSession,
 } from '../lib/guestSession.js';
+import {
+  ZERO_SKILL_PROFILE,
+  clearUserScopedBrowserCaches,
+  normalizeSkillProfile,
+} from '../lib/progressStats.js';
 
 const AuthContext = createContext(null);
 
@@ -44,20 +49,21 @@ const ALLOWED_PROFILE_UPDATE_KEYS = [
   'xp',
 ];
 
-const DEFAULT_SKILL_PROFILE = {
-  listeningLevel: 'Intermediate',
-  speakingLevel: 'Beginner',
-  readingLevel: 'Intermediate',
-  writingLevel: 'Elementary',
-  listeningScore: 58,
-  speakingScore: 28,
-  readingScore: 66,
-  writingScore: 42,
-};
+function extractAuthMetadata(firebaseUser) {
+  const providerId = String(firebaseUser?.providerData?.[0]?.providerId || 'password').trim().slice(0, 64) || 'password';
+  const rawPhoto = String(firebaseUser?.photoURL || '').trim();
+  const safePhoto = /^https?:\/\//i.test(rawPhoto) ? rawPhoto.slice(0, 500) : '';
+  return {
+    photoURL: safePhoto,
+    authProvider: providerId,
+    emailVerified: Boolean(firebaseUser?.emailVerified),
+  };
+}
 
-function buildFallbackProfile(firebaseUser) {
+function buildInitialProfile(firebaseUser) {
   const email = (firebaseUser.email || '').toLowerCase();
   const isBootstrappedSuperAdmin = Boolean(firebaseUser.emailVerified) && email === MASTER_ADMIN_EMAIL;
+  const meta = extractAuthMetadata(firebaseUser);
   return {
     uid: firebaseUser.uid,
     displayName: (firebaseUser.displayName || email.split('@')[0] || 'Learner').trim().slice(0, 100) || 'Learner',
@@ -69,8 +75,17 @@ function buildFallbackProfile(firebaseUser) {
       { uid: firebaseUser.uid, onboardingComplete: isBootstrappedSuperAdmin },
       firebaseUser.uid,
     ),
-    streakDays: 1,
-    xp: 50,
+    accountStatus: 'active',
+    streakDays: 0,
+    xp: 0,
+    ...meta,
+  };
+}
+
+function buildInitialSkillDoc(uid) {
+  return {
+    ownerId: uid,
+    ...ZERO_SKILL_PROFILE,
   };
 }
 
@@ -110,11 +125,13 @@ export function AuthProvider({ children }) {
   const [authReady, setAuthReady] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState('');
+  const [skillProfileError, setSkillProfileError] = useState('');
   const [authError, setAuthError] = useState('');
   const [authErrorCode, setAuthErrorCode] = useState('');
   const inFlightLoadsRef = useRef(new Map());
   const activeUidRef = useRef('');
   const guestActiveRef = useRef(false);
+  const syncedMetadataUidsRef = useRef(new Set());
 
   const requestGuestSessionFromServer = useCallback(async () => {
     const resp = await fetch(buildApiUrl('/api/guest/session'), {
@@ -147,33 +164,57 @@ export function AuthProvider({ children }) {
           : 'Could not load your account profile right now. Please check your connection and retry.';
         if (activeUidRef.current === uid) {
           setProfileError(message);
+          setSkillProfile(null);
+          setSkillProfileError(message);
         }
         handleFirestoreError(error, OperationType.GET, `users/${uid}`);
       } else if (activeUidRef.current === uid) {
-        setProfile(buildFallbackProfile(firebaseUser));
-        setSkillProfile(DEFAULT_SKILL_PROFILE);
+        setProfile(buildInitialProfile(firebaseUser));
+        setSkillProfile(buildInitialSkillDoc(uid));
         setProfileError('');
+        setSkillProfileError('');
       }
       return;
     }
 
     let resolvedProfile = null;
     if (snap.exists()) {
+      // Returning user: restore existing Firestore profile strictly as saved — never reset progress.
       resolvedProfile = snap.data();
+      if (firebaseUser.emailVerified && !syncedMetadataUidsRef.current.has(uid)) {
+        syncedMetadataUidsRef.current.add(uid);
+        const meta = extractAuthMetadata(firebaseUser);
+        updateDoc(userRef, {
+          ...meta,
+          lastLoginAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }).catch(() => {
+          syncedMetadataUidsRef.current.delete(uid);
+        });
+        resolvedProfile = {
+          ...resolvedProfile,
+          ...meta,
+          lastLoginAt: new Date().toISOString(),
+        };
+      }
     } else {
-      const base = buildFallbackProfile(firebaseUser);
+      const base = buildInitialProfile(firebaseUser);
       const newProfile = {
         ...base,
+        lastLoginAt: serverTimestamp(),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
       if (firebaseUser.emailVerified) {
         try {
           await setDoc(userRef, newProfile);
+          syncedMetadataUidsRef.current.add(uid);
+          const nowIso = new Date().toISOString();
           resolvedProfile = {
             ...base,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
+            lastLoginAt: nowIso,
+            createdAt: nowIso,
+            updatedAt: nowIso,
           };
         } catch (error) {
           // Handle cross-tab create race: if another tab just created the doc, read it instead of failing.
@@ -193,10 +234,12 @@ export function AuthProvider({ children }) {
           }
         }
       } else {
+        const nowIso = new Date().toISOString();
         resolvedProfile = {
           ...base,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          lastLoginAt: nowIso,
+          createdAt: nowIso,
+          updatedAt: nowIso,
         };
       }
     }
@@ -219,12 +262,34 @@ export function AuthProvider({ children }) {
     const skillRef = doc(db, 'studentSkillProfiles', uid);
     try {
       const skillSnap = await getDoc(skillRef);
-      if (activeUidRef.current === uid) {
-        setSkillProfile(skillSnap.exists() ? skillSnap.data() : DEFAULT_SKILL_PROFILE);
+      if (activeUidRef.current !== uid) return;
+
+      if (skillSnap.exists()) {
+        setSkillProfile(normalizeSkillProfile(skillSnap.data(), uid));
+        setSkillProfileError('');
+      } else {
+        const freshSkill = buildInitialSkillDoc(uid);
+        // Only initialize a fresh zeroed skill doc for verified non-admin learners if none exists.
+        if (firebaseUser.emailVerified && resolvedProfile?.role !== 'super_admin') {
+          try {
+            await setDoc(skillRef, {
+              ...freshSkill,
+              updatedAt: serverTimestamp(),
+            });
+          } catch {
+            // Non-blocking: UI still renders truthful zeros without fabricating demo scores.
+          }
+        }
+        if (activeUidRef.current === uid) {
+          setSkillProfile(freshSkill);
+          setSkillProfileError('');
+        }
       }
     } catch {
       if (activeUidRef.current === uid) {
-        setSkillProfile(DEFAULT_SKILL_PROFILE);
+        // Never substitute fabricated default scores on database errors.
+        setSkillProfile(null);
+        setSkillProfileError('Could not load your skill progress from the database. Please retry.');
       }
     }
   }, []);
@@ -235,6 +300,7 @@ export function AuthProvider({ children }) {
       setProfile(null);
       setSkillProfile(null);
       setProfileError('');
+      setSkillProfileError('');
       setProfileLoading(false);
       return Promise.resolve();
     }
@@ -248,6 +314,7 @@ export function AuthProvider({ children }) {
 
     setProfileLoading(true);
     setProfileError('');
+    setSkillProfileError('');
     const promise = runLoadUserRecords(firebaseUser)
       .catch((err) => {
         if (activeUidRef.current === uid) {
@@ -289,11 +356,13 @@ export function AuthProvider({ children }) {
             setAuthReady(true);
             return;
           }
+          clearUserScopedBrowserCaches();
           activeUidRef.current = '';
           setUser(null);
           setProfile(null);
           setSkillProfile(null);
           setProfileError('');
+          setSkillProfileError('');
           setProfileLoading(false);
           setAuthReady(true);
           return;
@@ -301,12 +370,18 @@ export function AuthProvider({ children }) {
 
         guestActiveRef.current = false;
         clearGuestSession();
-        const isSwitchingUser = activeUidRef.current !== firebaseUser.uid;
+        const isSwitchingUser = Boolean(activeUidRef.current && activeUidRef.current !== firebaseUser.uid);
+        if (isSwitchingUser) {
+          clearUserScopedBrowserCaches();
+        }
+        const needsReset = activeUidRef.current !== firebaseUser.uid;
         activeUidRef.current = firebaseUser.uid;
         setUser(firebaseUser);
-        if (isSwitchingUser) {
+        if (needsReset) {
           setProfile(null);
           setSkillProfile(null);
+          setProfileError('');
+          setSkillProfileError('');
         }
 
         try {
@@ -331,9 +406,15 @@ export function AuthProvider({ children }) {
     setAuthError('');
     setAuthErrorCode('');
     setProfileError('');
+    setSkillProfileError('');
     try {
       await authPersistenceReady;
       const result = await signInWithPopup(auth, googleProvider);
+      if (activeUidRef.current && activeUidRef.current !== result.user.uid) {
+        clearUserScopedBrowserCaches();
+        setProfile(null);
+        setSkillProfile(null);
+      }
       guestActiveRef.current = false;
       clearGuestSession();
       activeUidRef.current = result.user.uid;
@@ -352,6 +433,7 @@ export function AuthProvider({ children }) {
     setAuthError('');
     setAuthErrorCode('');
     setProfileError('');
+    setSkillProfileError('');
     try {
       await authPersistenceReady;
       const cred = await createUserWithEmailAndPassword(auth, email, password);
@@ -359,10 +441,13 @@ export function AuthProvider({ children }) {
         await updateProfile(cred.user, { displayName: name.trim().slice(0, 100) });
       }
       await sendEmailVerification(cred.user);
+      clearUserScopedBrowserCaches();
       guestActiveRef.current = false;
       clearGuestSession();
       activeUidRef.current = cred.user.uid;
       setUser(cred.user);
+      setProfile(null);
+      setSkillProfile(null);
       await loadUserRecords(cred.user).catch(() => {});
       return cred.user;
     } catch (err) {
@@ -377,9 +462,15 @@ export function AuthProvider({ children }) {
     setAuthError('');
     setAuthErrorCode('');
     setProfileError('');
+    setSkillProfileError('');
     try {
       await authPersistenceReady;
       const cred = await signInWithEmailAndPassword(auth, email, password);
+      if (activeUidRef.current && activeUidRef.current !== cred.user.uid) {
+        clearUserScopedBrowserCaches();
+        setProfile(null);
+        setSkillProfile(null);
+      }
       guestActiveRef.current = false;
       clearGuestSession();
       activeUidRef.current = cred.user.uid;
@@ -398,7 +489,9 @@ export function AuthProvider({ children }) {
     setAuthError('');
     setAuthErrorCode('');
     setProfileError('');
+    setSkillProfileError('');
     try {
+      clearUserScopedBrowserCaches();
       const session = await requestGuestSessionFromServer();
       guestActiveRef.current = true;
       activeUidRef.current = session.uid;
@@ -418,12 +511,12 @@ export function AuthProvider({ children }) {
         preferredLanguage: 'English',
         educationStage: 'Classes 9–10',
         onboardingComplete: true,
-        streakDays: 1,
+        streakDays: 0,
         xp: 0,
       };
       setUser(guestUser);
       setProfile(guestProfile);
-      setSkillProfile(DEFAULT_SKILL_PROFILE);
+      setSkillProfile(buildInitialSkillDoc(session.uid));
       setProfileLoading(false);
       setAuthReady(true);
       return guestUser;
@@ -451,10 +544,13 @@ export function AuthProvider({ children }) {
     const wasGuest = guestActiveRef.current || isGuestUser(user);
     guestActiveRef.current = false;
     clearGuestSession();
+    clearUserScopedBrowserCaches();
+    inFlightLoadsRef.current.clear();
     activeUidRef.current = '';
     setAuthError('');
     setAuthErrorCode('');
     setProfileError('');
+    setSkillProfileError('');
     if (!wasGuest || auth.currentUser) {
       await signOut(auth);
     }
@@ -474,48 +570,69 @@ export function AuthProvider({ children }) {
       setProfile((prev) => ({ ...(prev || {}), ...allowed }));
       return;
     }
-    const ref = doc(db, 'users', user.uid);
+    const targetUid = user.uid;
+    const ref = doc(db, 'users', targetUid);
     try {
       if (user.emailVerified) {
         await updateDoc(ref, { ...allowed, updatedAt: serverTimestamp() });
       }
       if (allowed.onboardingComplete === true) {
-        markOnboardingCompletedLocally(user.uid);
+        markOnboardingCompletedLocally(targetUid);
       }
-      setProfile((prev) => ({ ...(prev || {}), ...allowed }));
+      if (activeUidRef.current === targetUid) {
+        setProfile((prev) => ({ ...(prev || {}), ...allowed }));
+      }
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+      handleFirestoreError(error, OperationType.UPDATE, `users/${targetUid}`);
     }
   }
 
+  const applySkillProfile = useCallback((nextScores) => {
+    if (!nextScores) return;
+    const uid = activeUidRef.current;
+    if (!uid) return;
+    setSkillProfile(normalizeSkillProfile(nextScores, uid));
+    setSkillProfileError('');
+  }, []);
+
   async function saveSkillProfile(nextScores) {
     if (!user) return;
+    const normalized = normalizeSkillProfile(nextScores, user.uid);
     const payload = {
       ownerId: user.uid,
-      listeningLevel: nextScores.listeningLevel,
-      speakingLevel: nextScores.speakingLevel,
-      readingLevel: nextScores.readingLevel,
-      writingLevel: nextScores.writingLevel,
-      listeningScore: Number(nextScores.listeningScore),
-      speakingScore: Number(nextScores.speakingScore),
-      readingScore: Number(nextScores.readingScore),
-      writingScore: Number(nextScores.writingScore),
+      listeningLevel: normalized.listeningLevel,
+      speakingLevel: normalized.speakingLevel,
+      readingLevel: normalized.readingLevel,
+      writingLevel: normalized.writingLevel,
+      listeningScore: normalized.listeningScore,
+      speakingScore: normalized.speakingScore,
+      readingScore: normalized.readingScore,
+      writingScore: normalized.writingScore,
       updatedAt: serverTimestamp(),
     };
     if (isGuestUser(user)) {
-      setSkillProfile({ ...payload, updatedAt: new Date().toISOString() });
+      setSkillProfile({ ...normalized, updatedAt: new Date().toISOString() });
       return;
     }
-    const ref = doc(db, 'studentSkillProfiles', user.uid);
+    const targetUid = user.uid;
+    const ref = doc(db, 'studentSkillProfiles', targetUid);
     try {
       if (user.emailVerified) {
         await setDoc(ref, payload);
       }
-      setSkillProfile({ ...payload, updatedAt: new Date().toISOString() });
+      if (activeUidRef.current === targetUid) {
+        setSkillProfile({ ...normalized, updatedAt: new Date().toISOString() });
+        setSkillProfileError('');
+      }
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `studentSkillProfiles/${user.uid}`);
+      handleFirestoreError(error, OperationType.WRITE, `studentSkillProfiles/${targetUid}`);
     }
   }
+
+  const safeSkillProfile = useMemo(
+    () => normalizeSkillProfile(skillProfile, user?.uid || ''),
+    [skillProfile, user?.uid],
+  );
 
   const getHomePath = useCallback(() => {
     if (profile?.isGuest || isGuestUser(user)) {
@@ -529,7 +646,9 @@ export function AuthProvider({ children }) {
       value={{
         user,
         profile,
-        skillProfile: skillProfile || DEFAULT_SKILL_PROFILE,
+        skillProfile: safeSkillProfile,
+        hasLoadedSkillProfile: Boolean(skillProfile),
+        skillProfileError,
         isGuest: isGuestUser(user) || profile?.role === 'guest',
         authReady,
         profileLoading,
@@ -545,6 +664,7 @@ export function AuthProvider({ children }) {
         logout,
         updateUserProfile,
         saveSkillProfile,
+        applySkillProfile,
         getHomePath,
         setAuthError,
         setAuthErrorCode,

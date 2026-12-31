@@ -1,0 +1,63 @@
+/* Compact mobile bottom navigation bar for learners (hidden on desktop, admin, and print) */
+
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 900;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border-subtle, #e2e8f0);
+    box-shadow: 0 -6px 24px -12px rgba(15, 23, 42, 0.16);
+  }
+
+  .mobile-bottom-nav-link {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 2px;
+    border-radius: 10px;
+    color: var(--text-secondary, #64748b);
+    text-decoration: none;
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  .mobile-bottom-nav-link.is-active {
+    color: var(--primary, #635bff);
+    background: rgba(99, 91, 255, 0.08);
+  }
+
+  .mobile-bottom-nav-link:focus-visible {
+    outline: 2px solid var(--primary, #635bff);
+    outline-offset: -2px;
+  }
+
+  .app-shell.has-mobile-bottom-nav .app-content {
+    padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media print {
+  .mobile-bottom-nav {
+    display: none !important;
+  }
+}

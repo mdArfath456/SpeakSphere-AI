@@ -25,6 +25,11 @@ export function StudyPlannerPage() {
 
   useEffect(() => {
     let active = true;
+    setCompletedDays({});
+    setAiPlan(null);
+    setAiMeta(null);
+    setMistakes([]);
+    setError('');
     async function load() {
       if (!user?.uid) return;
       try {
@@ -36,7 +41,7 @@ export function StudyPlannerPage() {
     }
     load();
     return () => { active = false; };
-  }, [user]);
+  }, [user?.uid, user]);
 
   async function handleGenerateAgentPlan(e) {
     e.preventDefault();

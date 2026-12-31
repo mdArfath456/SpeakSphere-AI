@@ -1,8 +1,8 @@
 import { MASTER_ADMIN_EMAIL } from './authRedirect.js';
 
-const ADMIN_ROLES = new Set(['super_admin', 'school_admin', 'college_admin']);
+const ADMIN_ROLES = new Set(['super_admin']);
 const NORMAL_LEARNER_ROLES = new Set(['student', 'learner']);
-const EXCLUDED_PATHS = ['/login', '/onboarding', '/super-admin', '/school-admin', '/college-admin'];
+const EXCLUDED_PATHS = ['/login', '/onboarding', '/super-admin'];
 
 /**
  * Detects device/browser category so iOS Safari's lack of programmatic install prompt is handled honestly.

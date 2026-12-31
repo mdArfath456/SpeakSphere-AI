@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { AppShell } from '../../components/AppShell.jsx';
+import { SpeakSphereLoader } from '../../components/loader/SpeakSphereLoader.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { db } from '../../firebase/config.js';
 import { formatShortDate } from '../../lib/learningLabs.js';
@@ -239,7 +240,9 @@ export function MistakeMemoryPage() {
         <section className="surface-card">
           <h2 className="card-title" style={{ marginBottom: 10 }}>Tracked entries ({visible.length})</h2>
           {loading ? (
-            <div className="empty-state">Loading your mistake history...</div>
+            <div className="empty-state">
+              <SpeakSphereLoader variant="inline" message="Loading your mistake history..." />
+            </div>
           ) : visible.length === 0 ? (
             <div className="empty-state">
               {mistakes.length === 0

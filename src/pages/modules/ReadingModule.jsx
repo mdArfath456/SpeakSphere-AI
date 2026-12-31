@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookMarked, Languages, RefreshCw, Sparkles } from 'lucide-react';
 import { AppShell } from '../../components/AppShell.jsx';
+import { SpeakSphereLoader } from '../../components/loader/SpeakSphereLoader.jsx';
 import { LsrwQuestionList } from '../../components/LsrwQuestionList.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { isGuestUser } from '../../lib/guestSession.js';
@@ -23,7 +24,7 @@ const READING_MODES = [
 ];
 
 export function ReadingModule() {
-  const { user, profile, skillProfile, authReady } = useAuth();
+  const { user, profile, skillProfile, authReady, applySkillProfile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const paramStage = searchParams.get('stage') || searchParams.get('track') || '';
   const defaultStage = resolveEducationStage(paramStage || profile?.educationStage, profile?.educationalCategory);
@@ -85,6 +86,12 @@ export function ReadingModule() {
       setLoading(false);
     }
   }, [user?.uid, profile?.educationalCategory, skillProfile.readingLevel, stageId, difficulty, mode]);
+
+  useEffect(() => {
+    setActivity(null);
+    savedCompletionRef.current = '';
+    initKeyRef.current = '';
+  }, [user?.uid]);
 
   useEffect(() => {
     if (!authReady || !user?.uid) return;
@@ -162,6 +169,7 @@ export function ReadingModule() {
         title: `Reading: ${activity.title}`,
         score: avg,
         minutes: 8,
+        onSkillProfileUpdated: applySkillProfile,
       });
     }
   }
@@ -347,11 +355,11 @@ export function ReadingModule() {
       )}
 
       {loading && (
-        <div className="dq-loading-card" role="status">
-          <Sparkles size={22} color="#7c3aed" aria-hidden="true" />
-          <strong>Generating a fresh reading passage, vocabulary &amp; comprehension questions...</strong>
-          <span>Optimized fast Gemini generation — usually ready in 2–4 seconds.</span>
-        </div>
+        <SpeakSphereLoader
+          variant="module"
+          message="Generating a fresh reading passage, vocabulary & comprehension questions..."
+          subtitle="Optimized fast Gemini generation — usually ready in 2–4 seconds."
+        />
       )}
 
       {!loading && activity && (

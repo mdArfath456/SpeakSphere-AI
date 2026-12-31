@@ -34,6 +34,7 @@ export function PronunciationLabPage() {
 
   useEffect(() => {
     let active = true;
+    setHistory([]);
     async function load() {
       if (!user?.uid) return;
       const items = await loadPronunciationHistory(user, 12);

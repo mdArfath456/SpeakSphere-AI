@@ -4,9 +4,11 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { SUPPORTED_LANGUAGES } from '../lib/lsrwEngine.js';
 import { fetchAgentStatus } from '../services/aiAgentService.js';
 import { ContactSection } from '../components/ContactSection.jsx';
+import { resolveProviderLabel } from '../lib/adminUsers.js';
 
 export function SettingsPage() {
-  const { profile, updateUserProfile } = useAuth();
+  const { user, profile, updateUserProfile } = useAuth();
+  const isSuperAdmin = profile?.role === 'super_admin';
   const [fontSize, setFontSize] = useState(() => localStorage.getItem('ss_font_size') || 'normal');
   const [highContrast, setHighContrast] = useState(() => localStorage.getItem('ss_high_contrast') === 'true');
   const [dyslexic, setDyslexic] = useState(() => localStorage.getItem('ss_dyslexic') === 'true');
@@ -22,6 +24,7 @@ export function SettingsPage() {
   }, [profile?.preferredLanguage]);
 
   useEffect(() => {
+    if (isSuperAdmin) return undefined;
     let active = true;
     fetchAgentStatus({ verifyModel: true })
       .then((data) => {
@@ -31,7 +34,7 @@ export function SettingsPage() {
         if (active) setStatusError(err?.message || 'Status check unavailable.');
       });
     return () => { active = false; };
-  }, []);
+  }, [isSuperAdmin]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-font-size', fontSize);
@@ -45,6 +48,76 @@ export function SettingsPage() {
   async function saveLanguage() {
     await updateUserProfile({ preferredLanguage: language });
     setSavedNotice(`Tutor explanation language updated to ${language}.`);
+  }
+
+  if (isSuperAdmin) {
+    const providerLabel = resolveProviderLabel(user?.providerData?.[0]?.providerId || '');
+    return (
+      <AppShell title="Account Settings">
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Account Settings</h1>
+            <p className="page-subtitle">
+              Review your Master Admin account details and display accessibility preferences.
+            </p>
+          </div>
+        </div>
+
+        <div className="dashboard-equal-col">
+          <section className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <h2 className="card-title">Admin Account Details</h2>
+            <div className="list-stack">
+              <div className="list-row">
+                <span className="list-row-sub">Full Name</span>
+                <span className="list-row-title">{profile?.displayName || user?.displayName || 'Master Admin'}</span>
+              </div>
+              <div className="list-row">
+                <span className="list-row-sub">Email Address</span>
+                <span className="list-row-title">{profile?.email || user?.email || '—'}</span>
+              </div>
+              <div className="list-row">
+                <span className="list-row-sub">Role</span>
+                <span className="list-row-title">Master Admin</span>
+              </div>
+              <div className="list-row">
+                <span className="list-row-sub">Sign-in Provider</span>
+                <span className="list-row-title">{providerLabel}</span>
+              </div>
+              <div className="list-row">
+                <span className="list-row-sub">Email Verification</span>
+                <span className="list-row-title">{user?.emailVerified ? 'Verified' : 'Unverified'}</span>
+              </div>
+              <div className="list-row">
+                <span className="list-row-sub">Firebase UID</span>
+                <span className="list-row-title mono" style={{ fontSize: '0.8rem' }}>{user?.uid || '—'}</span>
+              </div>
+            </div>
+          </section>
+
+          <section className="surface-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <h2 className="card-title">Display accessibility</h2>
+            <div className="field-group">
+              <label className="field-label" htmlFor="set-font">Text size</label>
+              <select id="set-font" className="field-select" value={fontSize} onChange={(e) => setFontSize(e.target.value)}>
+                <option value="normal">Standard (100%)</option>
+                <option value="large">Large (110%)</option>
+                <option value="xlarge">Extra Large (120%)</option>
+              </select>
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.94rem' }}>
+              <input type="checkbox" checked={highContrast} onChange={(e) => setHighContrast(e.target.checked)} />
+              <span>High contrast borders and text</span>
+            </label>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.94rem' }}>
+              <input type="checkbox" checked={dyslexic} onChange={(e) => setDyslexic(e.target.checked)} />
+              <span>Extra letter and word spacing</span>
+            </label>
+          </section>
+        </div>
+      </AppShell>
+    );
   }
 
   return (

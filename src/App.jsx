@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   BrowserRouter,
   Navigate,
@@ -11,6 +11,10 @@ import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
 import { LiveVoiceProvider } from './contexts/LiveVoiceContext.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { OfflineBanner, PWAInstallPrompt } from './components/PWAInstallPrompt.jsx';
+import { OfflineFallback } from './components/OfflineFallback/OfflineFallback.jsx';
+import { useNetworkStatus } from './hooks/useNetworkStatus.js';
+import { SpeakSphereErrorScreen, SpeakSphereLoader } from './components/loader/SpeakSphereLoader.jsx';
+import { ScrollRevealObserver } from './components/ScrollReveal/ScrollReveal.jsx';
 import {
   appScrollStore,
   getRouteScrollKey,
@@ -19,6 +23,7 @@ import {
 import { LandingPage } from './pages/LandingPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { OnboardingPage } from './pages/OnboardingPage.jsx';
+import { PlacementPage } from './pages/PlacementPage.jsx';
 import { ListeningModule } from './pages/modules/ListeningModule.jsx';
 import { SpeakingModule } from './pages/modules/SpeakingModule.jsx';
 import { ReadingModule } from './pages/modules/ReadingModule.jsx';
@@ -38,53 +43,72 @@ import { CurriculumPage } from './pages/CurriculumPage.jsx';
 import { MissionsPage } from './pages/MissionsPage.jsx';
 import { NotificationsPage } from './pages/NotificationsPage.jsx';
 import {
+  LEARNER_AND_NON_ADMIN_ROLES,
   formatLocationDestination,
   resolvePostLoginPath,
   resolveRouteAccess,
 } from './lib/authRedirect.js';
 import { StudentDashboard } from './pages/dashboards/StudentDashboard.jsx';
-import { TeacherDashboard } from './pages/dashboards/TeacherDashboard.jsx';
-import { ParentDashboard } from './pages/dashboards/ParentDashboard.jsx';
-import { InstitutionAdminDashboard } from './pages/dashboards/InstitutionAdminDashboard.jsx';
 import { SuperAdminDashboard } from './pages/dashboards/SuperAdminDashboard.jsx';
 
-const NON_GUEST_ROLES = [
+const NON_GUEST_SETTINGS_ROLES = [
   'student',
   'learner',
-  'teacher',
-  'parent',
-  'school_admin',
-  'college_admin',
   'super_admin',
 ];
 
-function AuthLoadingScreen({ message = 'Loading SpeakSphere AI...' }) {
+const NON_ADMIN_ONBOARDING_ROLES = [
+  'student',
+  'learner',
+];
+
+function AuthLoaderOverlay() {
+  const { user, authReady, profileLoading } = useAuth();
+  const isBusy = !authReady || Boolean(user && profileLoading);
+  const [visible, setVisible] = useState(isBusy);
+  const [exiting, setExiting] = useState(false);
+
+  useEffect(() => {
+    if (isBusy) {
+      setVisible(true);
+      setExiting(false);
+      return undefined;
+    }
+
+    if (!visible) return undefined;
+
+    setExiting(true);
+    const timer = window.setTimeout(() => {
+      setVisible(false);
+      setExiting(false);
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [isBusy, visible]);
+
+  if (!visible) return null;
+  return <SpeakSphereLoader variant="fullscreen" exiting={exiting} />;
+}
+
+function ConnectivityGuard() {
+  const { status, isOnline, backendUnavailable, checking, retryConnection } = useNetworkStatus();
   return (
-    <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--bg-canvas)', padding: 24 }}>
-      <p style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>{message}</p>
-    </main>
+    <>
+      <OfflineBanner backendUnavailable={backendUnavailable && isOnline} />
+      <OfflineFallback
+        status={status}
+        checking={checking}
+        onRetry={retryConnection}
+      />
+    </>
   );
 }
 
+function AuthLoadingScreen() {
+  return <div style={{ minHeight: '100vh', background: 'var(--bg-canvas)' }} aria-hidden="true" />;
+}
+
 function ProfileRecoveryScreen({ error, onRetry, onLogout }) {
-  return (
-    <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--bg-canvas)', padding: 24 }}>
-      <div className="surface-card" style={{ maxWidth: 460, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <h1 style={{ fontSize: '1.3rem', color: 'var(--indigo-950)' }}>Could not load your account</h1>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.94rem' }}>
-          {error || 'We could not load your profile right now. Please retry.'}
-        </p>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-primary btn-sm" onClick={onRetry}>
-            Retry
-          </button>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>
-            Sign out
-          </button>
-        </div>
-      </div>
-    </main>
-  );
+  return <SpeakSphereErrorScreen error={error} onRetry={onRetry} onLogout={onLogout} />;
 }
 
 function PublicHomeRoute() {
@@ -168,14 +192,6 @@ function ProtectedRoute({ allowedRoles, children }) {
   return children;
 }
 
-function LegacyPlacementRedirect() {
-  const { authReady, profileLoading, user, profile, getHomePath } = useAuth();
-  if (!authReady || (user && profileLoading)) return <AuthLoadingScreen />;
-  if (!user) return <Navigate to="/login" replace />;
-  if (!profile) return <AuthLoadingScreen />;
-  return <Navigate to={getHomePath()} replace />;
-}
-
 function FallbackRouteRedirect() {
   const { authReady, profileLoading, user, profile, getHomePath } = useAuth();
   if (!authReady || (user && profileLoading)) return <AuthLoadingScreen />;
@@ -250,56 +266,47 @@ export default function App() {
         <LiveVoiceProvider>
           <BrowserRouter>
             <ScrollManager />
-            <OfflineBanner />
+            <ScrollRevealObserver />
+            <ConnectivityGuard />
             <PWAInstallPrompt />
+            <AuthLoaderOverlay />
             <Routes>
             {/* Public */}
             <Route path="/" element={<PublicHomeRoute />} />
             <Route path="/login" element={<LoginPage />} />
 
-            {/* Onboarding (legacy /placement safely redirects to home dashboard) */}
+            {/* Onboarding & 4-Skill Placement Check */}
             <Route
               path="/onboarding"
               element={
-                <ProtectedRoute allowedRoles={NON_GUEST_ROLES}>
+                <ProtectedRoute allowedRoles={NON_ADMIN_ONBOARDING_ROLES}>
                   <OnboardingPage />
                 </ProtectedRoute>
               }
             />
-            <Route path="/placement" element={<LegacyPlacementRedirect />} />
+            <Route
+              path="/placement"
+              element={
+                <ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}>
+                  <PlacementPage />
+                </ProtectedRoute>
+              }
+            />
 
             {/* Role Dashboards */}
-            <Route path="/student" element={<ProtectedRoute><StudentDashboard mode="student" /></ProtectedRoute>} />
-            <Route path="/learner" element={<ProtectedRoute><StudentDashboard mode="learner" /></ProtectedRoute>} />
             <Route
-              path="/teacher"
+              path="/student"
               element={
-                <ProtectedRoute allowedRoles={['teacher', 'school_admin', 'college_admin', 'super_admin']}>
-                  <TeacherDashboard />
+                <ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}>
+                  <StudentDashboard mode="student" />
                 </ProtectedRoute>
               }
             />
             <Route
-              path="/parent"
+              path="/learner"
               element={
-                <ProtectedRoute allowedRoles={['parent', 'super_admin']}>
-                  <ParentDashboard />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/school-admin"
-              element={
-                <ProtectedRoute allowedRoles={['school_admin', 'super_admin']}>
-                  <InstitutionAdminDashboard type="school" />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/college-admin"
-              element={
-                <ProtectedRoute allowedRoles={['college_admin', 'super_admin']}>
-                  <InstitutionAdminDashboard type="college" />
+                <ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}>
+                  <StudentDashboard mode="learner" />
                 </ProtectedRoute>
               }
             />
@@ -307,38 +314,46 @@ export default function App() {
               path="/super-admin"
               element={
                 <ProtectedRoute allowedRoles={['super_admin']}>
-                  <SuperAdminDashboard />
+                  <SuperAdminDashboard section="overview" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/super-admin/users"
+              element={
+                <ProtectedRoute allowedRoles={['super_admin']}>
+                  <SuperAdminDashboard section="users" />
                 </ProtectedRoute>
               }
             />
 
             {/* Four LSRW Modules */}
-            <Route path="/learn/listening" element={<ProtectedRoute><ListeningModule /></ProtectedRoute>} />
-            <Route path="/learn/speaking" element={<ProtectedRoute><SpeakingModule /></ProtectedRoute>} />
-            <Route path="/learn/reading" element={<ProtectedRoute><ReadingModule /></ProtectedRoute>} />
-            <Route path="/learn/writing" element={<ProtectedRoute><WritingModule /></ProtectedRoute>} />
+            <Route path="/learn/listening" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><ListeningModule /></ProtectedRoute>} />
+            <Route path="/learn/speaking" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><SpeakingModule /></ProtectedRoute>} />
+            <Route path="/learn/reading" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><ReadingModule /></ProtectedRoute>} />
+            <Route path="/learn/writing" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><WritingModule /></ProtectedRoute>} />
 
             {/* AI Labs & Intelligence */}
-            <Route path="/ai/tutor" element={<ProtectedRoute><AITutorPage /></ProtectedRoute>} />
-            <Route path="/ai/live-voice" element={<ProtectedRoute><LiveVoiceTutorPage /></ProtectedRoute>} />
-            <Route path="/ai/simulator" element={<ProtectedRoute><SimulatorPage /></ProtectedRoute>} />
-            <Route path="/ai/pronunciation" element={<ProtectedRoute><PronunciationLabPage /></ProtectedRoute>} />
-            <Route path="/ai/writing-lab" element={<ProtectedRoute><WritingModule /></ProtectedRoute>} />
-            <Route path="/ai/vocabulary" element={<ProtectedRoute><VocabularyPage /></ProtectedRoute>} />
-            <Route path="/ai/mistakes" element={<ProtectedRoute><MistakeMemoryPage /></ProtectedRoute>} />
-            <Route path="/ai/storyworld" element={<ProtectedRoute><StoryWorldPage /></ProtectedRoute>} />
-            <Route path="/ai/debate-arena" element={<ProtectedRoute><DebateArenaPage /></ProtectedRoute>} />
-            <Route path="/ai/planner" element={<ProtectedRoute><StudyPlannerPage /></ProtectedRoute>} />
+            <Route path="/ai/tutor" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><AITutorPage /></ProtectedRoute>} />
+            <Route path="/ai/live-voice" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><LiveVoiceTutorPage /></ProtectedRoute>} />
+            <Route path="/ai/simulator" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><SimulatorPage /></ProtectedRoute>} />
+            <Route path="/ai/pronunciation" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><PronunciationLabPage /></ProtectedRoute>} />
+            <Route path="/ai/writing-lab" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><WritingModule /></ProtectedRoute>} />
+            <Route path="/ai/vocabulary" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><VocabularyPage /></ProtectedRoute>} />
+            <Route path="/ai/mistakes" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><MistakeMemoryPage /></ProtectedRoute>} />
+            <Route path="/ai/storyworld" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><StoryWorldPage /></ProtectedRoute>} />
+            <Route path="/ai/debate-arena" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><DebateArenaPage /></ProtectedRoute>} />
+            <Route path="/ai/planner" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><StudyPlannerPage /></ProtectedRoute>} />
 
             {/* Curriculum, Missions, Notifications, Passport & Preferences */}
-            <Route path="/curriculum" element={<ProtectedRoute><CurriculumPage /></ProtectedRoute>} />
-            <Route path="/missions" element={<ProtectedRoute><MissionsPage /></ProtectedRoute>} />
-            <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
-            <Route path="/passport" element={<ProtectedRoute><PassportPage /></ProtectedRoute>} />
+            <Route path="/curriculum" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><CurriculumPage /></ProtectedRoute>} />
+            <Route path="/missions" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><MissionsPage /></ProtectedRoute>} />
+            <Route path="/notifications" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><NotificationsPage /></ProtectedRoute>} />
+            <Route path="/passport" element={<ProtectedRoute allowedRoles={LEARNER_AND_NON_ADMIN_ROLES}><PassportPage /></ProtectedRoute>} />
             <Route
               path="/settings"
               element={
-                <ProtectedRoute allowedRoles={NON_GUEST_ROLES}>
+                <ProtectedRoute allowedRoles={NON_GUEST_SETTINGS_ROLES}>
                   <SettingsPage />
                 </ProtectedRoute>
               }

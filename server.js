@@ -1793,10 +1793,34 @@ app.post('/api/ai/mistakes/exercise', verifyFirebaseIdToken, async (req, res) =>
 
 // Static/SPA + Vite integration
 async function startServer() {
+  const httpServer = http.createServer(app);
+
   if (!isProd) {
     const { createServer } = await import('vite');
+    const enableHmr = process.env.ENABLE_VITE_HMR === 'true' && process.env.DISABLE_HMR !== 'true';
+    // Vite 8 separates `server.ws` from `server.hmr` and `/@vite/client` still
+    // invokes `transport.connect(...)` unconditionally, so disable both when HMR is off.
+    const disableHmrClientPlugin = {
+      name: 'disable-vite-hmr-client',
+      enforce: 'post',
+      transform(code, id) {
+        const normalizedId = id.replace(/\\/g, '/');
+        if (normalizedId.endsWith('/vite/dist/client/client.mjs')) {
+          return code.replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR WebSocket disabled */',
+          );
+        }
+        return null;
+      },
+    };
     const vite = await createServer({
-      server: { middlewareMode: true },
+      plugins: enableHmr ? [] : [disableHmrClientPlugin],
+      server: {
+        middlewareMode: true,
+        hmr: enableHmr ? { server: httpServer } : false,
+        ws: enableHmr ? { server: httpServer } : false,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -1811,7 +1835,6 @@ async function startServer() {
     });
   }
 
-  const httpServer = http.createServer(app);
   attachLiveVoiceWebSocketServer(httpServer, { verifyIdTokenValue, allowedOrigins });
 
   httpServer.listen(PORT, '0.0.0.0', () => {
