@@ -1,58 +1,74 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Download, WifiOff, X } from 'lucide-react';
 import { BrandMark } from './BrandMark.jsx';
-import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePWAInstall } from '../hooks/usePWAInstall.js';
-import { getInstallActionState, shouldShowInstallPopup } from '../lib/pwaInstall.js';
-
-const DISMISS_SESSION_KEY = 'ss_pwa_home_dismissed_v1';
-
-function readDismissedForSession() {
-  if (typeof window === 'undefined') return false;
-  try {
-    return window.sessionStorage?.getItem(DISMISS_SESSION_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeDismissedForSession() {
-  if (typeof window === 'undefined') return;
-  try {
-    window.sessionStorage?.setItem(DISMISS_SESSION_KEY, '1');
-  } catch {
-    // Ignore storage errors in restricted browsing modes
-  }
-}
+import {
+  getInstallActionState,
+  isPublicHomePath,
+  shouldShowInstallPopup,
+} from '../lib/pwaInstall.js';
 
 /**
- * Public-homepage-only PWA install card for logged-out visitors.
- * Reuses the existing beforeinstallprompt hook without requiring sign-in,
- * hides on all authenticated pages and installed standalone mode,
- * and positions bottom-left on desktop so it never overlaps the bottom-right
- * Floating Live Voice Tutor widget.
+ * Public-homepage PWA install card for both logged-out and authenticated visitors.
+ * - Uses temporary React component state only (never persists dismissal in storage),
+ *   so closing hides it until the user refreshes or returns to the homepage.
+ * - Hides automatically when already installed in standalone mode or after appinstalled.
+ * - Positioned bottom-left on desktop and stacked above Floating Live Voice Tutor on mobile.
  */
 export function PWAInstallPrompt() {
-  const { user, authReady, profileLoading } = useAuth();
   const location = useLocation();
-  const { isIOS, isInstalled, isPrompting, canPromptNative, install } = usePWAInstall();
-  const [dismissedForSession, setDismissedForSession] = useState(readDismissedForSession);
+  const { platform, isIOS, isInstalled, isPrompting, canPromptNative, install } = usePWAInstall();
+  const [dismissed, setDismissed] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [noticeText, setNoticeText] = useState('');
+  const exitTimerRef = useRef(null);
+
+  const onHomePath = isPublicHomePath(location.pathname);
 
   const showPopup = shouldShowInstallPopup({
-    authReady,
-    profileLoading,
-    user,
     pathname: location.pathname,
     isInstalled,
-    dismissedForSession,
+    dismissed,
   });
 
   useEffect(() => {
+    return () => {
+      if (exitTimerRef.current) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  // Reset temporary dismissal when navigating away so returning to `/` shows the card again.
+  useEffect(() => {
+    if (!onHomePath) {
+      if (exitTimerRef.current) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      setDismissed(false);
+      setShowInstructions(false);
+      setNoticeText('');
+      setExiting(false);
+    }
+  }, [onHomePath]);
+
+  useEffect(() => {
+    if (canPromptNative) {
+      setShowInstructions(false);
+      setNoticeText('');
+    }
+  }, [canPromptNative]);
+
+  useEffect(() => {
     if (!showPopup) {
+      if (exitTimerRef.current) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
       setShowInstructions(false);
       setNoticeText('');
       setExiting(false);
@@ -65,31 +81,36 @@ export function PWAInstallPrompt() {
     canPromptNative,
     isIOS,
     isPrompting,
+    browser: platform?.browser || '',
+    kind: platform?.kind || '',
   });
 
   function dismissCard() {
+    if (exitTimerRef.current) return;
     setExiting(true);
-    window.setTimeout(() => {
-      writeDismissedForSession();
-      setDismissedForSession(true);
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null;
+      setDismissed(true);
       setExiting(false);
-    }, 200);
+    }, 180);
   }
 
   async function handleInstallClick() {
     if (actionState.mode === 'guide') {
+      setNoticeText('');
       setShowInstructions(true);
       return;
     }
     if (actionState.disabled) return;
     setNoticeText('');
+    setShowInstructions(false);
     const result = await install();
-    if (result.outcome === 'accepted') {
-      dismissCard();
-    } else if (result.outcome === 'dismissed') {
-      setNoticeText('Installation cancelled. You can install anytime from this homepage.');
+    if (result.outcome === 'dismissed') {
+      setNoticeText('Installation cancelled. Refresh the page or install from your browser menu anytime.');
     } else if (result.outcome === 'unsupported') {
       setShowInstructions(true);
+    } else if (result.outcome === 'error') {
+      setNoticeText('Unable to open the install prompt right now. You can also install from your browser menu.');
     }
   }
 
@@ -116,7 +137,7 @@ export function PWAInstallPrompt() {
         <div className="pwa-install-copy">
           <h2 className="pwa-install-title">Install SpeakSphere AI</h2>
           <p className="pwa-install-desc">
-            Install SpeakSphere AI on your device for a faster, app-like learning experience.
+            Your English learning journey, always one tap away.
           </p>
         </div>
       </div>

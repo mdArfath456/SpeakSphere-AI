@@ -72,23 +72,26 @@ export function initPWAInstallListeners() {
     });
   }
 
-  window.addEventListener('beforeinstallprompt', (event) => {
-    event.preventDefault();
-    if (isStandaloneMode(window) || bridge?.appInstalled) return;
-    capturedPrompt = event;
-    if (bridge) bridge.promptEvent = event;
-    notifySubscribers();
-  });
+  if (!bridge?.nativeListenersBound) {
+    if (bridge) bridge.nativeListenersBound = true;
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      if (isStandaloneMode(window) || bridge?.appInstalled) return;
+      capturedPrompt = event;
+      if (bridge) bridge.promptEvent = event;
+      notifySubscribers();
+    });
 
-  window.addEventListener('appinstalled', () => {
-    installedFlag = true;
-    capturedPrompt = null;
-    if (bridge) {
-      bridge.appInstalled = true;
-      bridge.promptEvent = null;
-    }
-    notifySubscribers();
-  });
+    window.addEventListener('appinstalled', () => {
+      installedFlag = true;
+      capturedPrompt = null;
+      if (bridge) {
+        bridge.appInstalled = true;
+        bridge.promptEvent = null;
+      }
+      notifySubscribers();
+    });
+  }
 }
 
 // Attach immediately at module import time in case index.html bridge wasn't present

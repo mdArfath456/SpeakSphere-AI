@@ -165,14 +165,20 @@
   box-shadow: 0 10px 24px rgba(15, 23, 42, 0.24);
 }
 
-/* Position above Floating Live Voice Tutor on narrow mobile viewports */
+/* Position above Floating Live Voice Tutor on tablet & mobile viewports */
 @media (max-width: 780px) {
   .pwa-install-card {
     left: calc(16px + env(safe-area-inset-left, 0px));
     right: calc(16px + env(safe-area-inset-right, 0px));
-    bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(118px + env(safe-area-inset-bottom, 0px));
     width: auto;
     padding: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .pwa-install-card {
+    bottom: calc(104px + env(safe-area-inset-bottom, 0px));
   }
 }
 

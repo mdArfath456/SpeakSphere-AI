@@ -5,98 +5,150 @@ import {
   getInstallActionState,
   isExcludedInstallPath,
   isPublicHomePath,
+  isStandaloneMode,
   shouldShowInstallPopup,
 } from './pwaInstall.js';
 
-test('detectPWAPlatform identifies iOS (including iPadOS), Android, and Desktop', () => {
-  assert.equal(
-    detectPWAPlatform({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Mobile/15E148 Safari/604.1' }).kind,
-    'ios',
-  );
-  assert.equal(
-    detectPWAPlatform({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', platform: 'MacIntel', maxTouchPoints: 5 }).kind,
-    'ios',
-  );
-  assert.equal(
-    detectPWAPlatform({ userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/126.0.0.0 Mobile Safari/537.36' }).kind,
-    'android',
-  );
-  assert.equal(
-    detectPWAPlatform({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0 Safari/537.36' }).kind,
-    'desktop',
-  );
+test('detectPWAPlatform identifies device kind and specific browsers accurately', () => {
+  const iosSafari = detectPWAPlatform({
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Mobile/15E148 Safari/604.1',
+  });
+  assert.equal(iosSafari.kind, 'ios');
+  assert.equal(iosSafari.isIOS, true);
+  assert.equal(iosSafari.browser, 'ios-safari');
+
+  const iosChrome = detectPWAPlatform({
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) CriOS/126.0.6478.108 Mobile/15E148 Safari/604.1',
+  });
+  assert.equal(iosChrome.kind, 'ios');
+  assert.equal(iosChrome.browser, 'ios-chrome');
+
+  const ipad = detectPWAPlatform({
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15',
+    platform: 'MacIntel',
+    maxTouchPoints: 5,
+  });
+  assert.equal(ipad.kind, 'ios');
+  assert.equal(ipad.label, 'iPad');
+
+  const androidChrome = detectPWAPlatform({
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/126.0.0.0 Mobile Safari/537.36',
+  });
+  assert.equal(androidChrome.kind, 'android');
+  assert.equal(androidChrome.browser, 'chrome');
+
+  const samsung = detectPWAPlatform({
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S928B) SamsungBrowser/25.0 Chrome/121.0.0.0 Mobile Safari/537.36',
+  });
+  assert.equal(samsung.kind, 'android');
+  assert.equal(samsung.browser, 'samsung');
+
+  const desktopEdge = detectPWAPlatform({
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0',
+  });
+  assert.equal(desktopEdge.kind, 'desktop');
+  assert.equal(desktopEdge.browser, 'edge');
+
+  const desktopFirefox = detectPWAPlatform({
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0',
+  });
+  assert.equal(desktopFirefox.kind, 'desktop');
+  assert.equal(desktopFirefox.browser, 'firefox');
+
+  const desktopChrome = detectPWAPlatform({
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0 Safari/537.36',
+  });
+  assert.equal(desktopChrome.kind, 'desktop');
+  assert.equal(desktopChrome.browser, 'chrome');
 });
 
-test('shouldShowInstallPopup shows strictly on the public homepage for logged-out visitors', () => {
-  const student = { uid: 'u1', email: 'learner@example.com' };
-  const masterAdmin = { uid: 'a1', email: 'arfath12356@gmail.com' };
-  const guest = { uid: 'guest_1', isGuest: true };
+test('isStandaloneMode detects installed display modes and navigator.standalone', () => {
+  assert.equal(isStandaloneMode(null), false);
 
-  // Eligible logged-out visitor on public homepage
+  const regularBrowser = {
+    matchMedia: () => ({ matches: false }),
+    navigator: { standalone: false },
+  };
+  assert.equal(isStandaloneMode(regularBrowser), false);
+
+  const standaloneMedia = {
+    matchMedia: (q) => ({ matches: q === '(display-mode: standalone)' }),
+    navigator: {},
+  };
+  assert.equal(isStandaloneMode(standaloneMedia), true);
+
+  const iosStandalone = {
+    matchMedia: () => ({ matches: false }),
+    navigator: { standalone: true },
+  };
+  assert.equal(isStandaloneMode(iosStandalone), true);
+});
+
+test('shouldShowInstallPopup displays on public homepage regardless of auth state and resets on refresh', () => {
+  // Visible on first visit and refresh (even before/after auth resolves)
+  assert.equal(shouldShowInstallPopup({ pathname: '/', isInstalled: false, dismissed: false }), true);
+  assert.equal(shouldShowInstallPopup({ pathname: '/?utm=test', isInstalled: false, dismissed: false }), true);
+  assert.equal(shouldShowInstallPopup({ pathname: '///', isInstalled: false, dismissed: false }), true);
+
+  // Auth fields passed by callers never suppress the homepage install card
   assert.equal(
     shouldShowInstallPopup({
-      authReady: true,
-      profileLoading: false,
-      user: null,
+      authReady: false,
+      profileLoading: true,
+      user: { uid: 'u1', email: 'learner@example.com' },
       pathname: '/',
       isInstalled: false,
-      dismissedForSession: false,
-    }),
-    true,
-  );
-  assert.equal(
-    shouldShowInstallPopup({
-      authReady: true,
-      profileLoading: false,
-      user: null,
-      pathname: '/?utm=test',
-      isInstalled: false,
-      dismissedForSession: false,
+      dismissed: false,
     }),
     true,
   );
 
-  // Hidden while auth is loading
-  assert.equal(shouldShowInstallPopup({ authReady: false, user: null, pathname: '/' }), false);
-  assert.equal(shouldShowInstallPopup({ authReady: true, profileLoading: true, user: null, pathname: '/' }), false);
-
-  // Hidden for all logged-in / guest / admin users (even if path is '/')
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: student, pathname: '/' }), false);
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: student, pathname: '/student' }), false);
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: masterAdmin, pathname: '/super-admin' }), false);
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: guest, pathname: '/student' }), false);
-
-  // Hidden on all non-homepage routes even when logged out
+  // Hidden on non-homepage routes
   assert.equal(isPublicHomePath('/'), true);
   assert.equal(isExcludedInstallPath('/'), false);
   assert.equal(isExcludedInstallPath('/login'), true);
   assert.equal(isExcludedInstallPath('/student'), true);
   assert.equal(isExcludedInstallPath('/super-admin'), true);
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: null, pathname: '/login' }), false);
+  assert.equal(shouldShowInstallPopup({ pathname: '/login', isInstalled: false, dismissed: false }), false);
+  assert.equal(shouldShowInstallPopup({ pathname: '/student', isInstalled: false, dismissed: false }), false);
 
-  // Hidden when already installed or dismissed for the session
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: null, pathname: '/', isInstalled: true }), false);
-  assert.equal(shouldShowInstallPopup({ authReady: true, user: null, pathname: '/', dismissedForSession: true }), false);
+  // Hidden when already installed or temporarily dismissed
+  assert.equal(shouldShowInstallPopup({ pathname: '/', isInstalled: true, dismissed: false }), false);
+  assert.equal(shouldShowInstallPopup({ pathname: '/', isInstalled: false, dismissed: true }), false);
 });
 
-test('getInstallActionState enables native prompt when captured and offers menu guidance otherwise', () => {
-  const ready = getInstallActionState({ canPromptNative: true, isIOS: false, isPrompting: false });
+test('getInstallActionState enables native prompt when captured and gives browser-specific guidance otherwise', () => {
+  const ready = getInstallActionState({ canPromptNative: true, isIOS: false, isPrompting: false, browser: 'chrome', kind: 'desktop' });
   assert.equal(ready.disabled, false);
   assert.equal(ready.mode, 'native');
   assert.equal(ready.unsupportedMessage, '');
 
-  const prompting = getInstallActionState({ canPromptNative: true, isIOS: false, isPrompting: true });
+  const prompting = getInstallActionState({ canPromptNative: true, isIOS: false, isPrompting: true, browser: 'chrome', kind: 'desktop' });
   assert.equal(prompting.disabled, true);
   assert.equal(prompting.mode, 'native');
 
-  const ios = getInstallActionState({ canPromptNative: false, isIOS: true, isPrompting: false });
-  assert.equal(ios.disabled, false);
-  assert.equal(ios.mode, 'guide');
-  assert.match(ios.unsupportedMessage, /Safari/i);
-  assert.match(ios.unsupportedMessage, /Home Screen/i);
+  const iosSafari = getInstallActionState({ canPromptNative: false, isIOS: true, browser: 'ios-safari', kind: 'ios' });
+  assert.equal(iosSafari.mode, 'guide');
+  assert.match(iosSafari.unsupportedMessage, /Safari/i);
+  assert.match(iosSafari.unsupportedMessage, /Add to Home Screen/i);
 
-  const unsupported = getInstallActionState({ canPromptNative: false, isIOS: false, isPrompting: false });
-  assert.equal(unsupported.disabled, false);
-  assert.equal(unsupported.mode, 'guide');
-  assert.match(unsupported.unsupportedMessage, /browser menu/i);
+  const iosChrome = getInstallActionState({ canPromptNative: false, isIOS: true, browser: 'ios-chrome', kind: 'ios' });
+  assert.equal(iosChrome.mode, 'guide');
+  assert.match(iosChrome.unsupportedMessage, /Chrome on iOS/i);
+
+  const firefoxDesktop = getInstallActionState({ canPromptNative: false, isIOS: false, browser: 'firefox', kind: 'desktop' });
+  assert.equal(firefoxDesktop.mode, 'guide');
+  assert.match(firefoxDesktop.unsupportedMessage, /Firefox/i);
+
+  const edgeDesktop = getInstallActionState({ canPromptNative: false, isIOS: false, browser: 'edge', kind: 'desktop' });
+  assert.equal(edgeDesktop.mode, 'guide');
+  assert.match(edgeDesktop.unsupportedMessage, /Edge/i);
+
+  const chromeDesktop = getInstallActionState({ canPromptNative: false, isIOS: false, browser: 'chrome', kind: 'desktop' });
+  assert.equal(chromeDesktop.mode, 'guide');
+  assert.match(chromeDesktop.unsupportedMessage, /requirements are not met/i);
+
+  const fallback = getInstallActionState({ canPromptNative: false, isIOS: false, browser: 'other', kind: 'desktop' });
+  assert.equal(fallback.mode, 'guide');
+  assert.match(fallback.unsupportedMessage, /requirements are not currently satisfied/i);
 });
