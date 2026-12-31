@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SpeakSphere AI — Learn English. Practise Real Life. Build Confidence.</title>
+    <meta
+      name="description"
+      content="SpeakSphere AI is a modern AI-powered English learning platform with personalized Listening, Speaking, Reading, and Writing progress, multilingual tutoring, and real-time voice conversations."
+    />
+    <meta property="og:title" content="SpeakSphere AI — Learn English. Practise Real Life. Build Confidence." />
+    <meta
+      property="og:description"
+      content="Build real-world English fluency across Listening, Speaking, Reading, and Writing with personalized AI tutors and interactive practice labs."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#635BFF" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="SpeakSphere" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      (function () {
+        var bridge = {
+          promptEvent: null,
+          appInstalled: false,
+          onChange: null,
+        };
+        window.__ssPwaInstall = bridge;
+        window.addEventListener('beforeinstallprompt', function (event) {
+          event.preventDefault();
+          bridge.promptEvent = event;
+          if (typeof bridge.onChange === 'function') bridge.onChange();
+        });
+        window.addEventListener('appinstalled', function () {
+          bridge.appInstalled = true;
+          bridge.promptEvent = null;
+          if (typeof bridge.onChange === 'function') bridge.onChange();
+        });
+      })();
+    </script>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

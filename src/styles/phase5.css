@@ -1,0 +1,234 @@
+/* Personalized Daily Missions & AI Learning Labs */
+.mission-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  gap: 16px;
+}
+
+.mission-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: var(--shadow-xs);
+  transition: border-color 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+  min-width: 0;
+}
+
+.mission-card:hover {
+  border-color: var(--primary-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.mission-card.is-completed {
+  border-color: #bbf7d0;
+  background: linear-gradient(180deg, #f0fdf4 0%, var(--bg-surface) 60%);
+}
+
+.mission-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mission-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.mission-skill-tag {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.mission-xp-tag {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+
+.mission-status-done {
+  color: var(--status-success-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.mission-title {
+  font-size: 1.06rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.32;
+}
+
+.mission-desc {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.mission-instructions {
+  font-size: 0.86rem;
+  color: var(--text-primary);
+  background: var(--primary-tint);
+  border: 1px solid var(--primary-border);
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  line-height: 1.5;
+}
+
+.mission-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mission-feedback-box {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.88rem;
+}
+
+.lab-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.lab-history-item {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.86rem;
+}
+
+.lab-history-item strong {
+  color: var(--text-primary);
+}
+
+.lab-history-item span {
+  color: var(--text-secondary);
+}
+
+.lab-word-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  font-size: 0.86rem;
+}
+
+.lab-word-meta strong {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  margin-bottom: 3px;
+}
+
+.lab-honest-note {
+  background: var(--status-info-bg);
+  border: 1px solid #bfdbfe;
+  color: var(--status-info-text);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.lab-match-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lab-token {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.lab-token-ok {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+
+.lab-token-miss {
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+}
+
+.lab-debate-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lab-moderator-card {
+  background: var(--status-info-bg);
+  border: 1px solid #bfdbfe;
+  border-radius: var(--radius-md);
+  padding: 14px;
+  font-size: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lab-exercise-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: var(--shadow-xs);
+}
+
+.lab-audio-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .mission-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mission-card {
+    padding: 16px;
+  }
+
+  .lab-word-meta {
+    grid-template-columns: 1fr;
+  }
+}

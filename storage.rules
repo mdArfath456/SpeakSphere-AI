@@ -1,0 +1,69 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny safety net
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidFileSize(maxMb) {
+      return request.resource.size > 0 && request.resource.size < maxMb * 1024 * 1024;
+    }
+
+    function isImage() {
+      return request.resource.contentType.matches('image/.*');
+    }
+
+    function isAudio() {
+      return request.resource.contentType.matches('audio/.*');
+    }
+
+    function isAllowedDocument() {
+      return request.resource.contentType.matches('image/.*') ||
+        request.resource.contentType.matches('audio/.*') ||
+        request.resource.contentType == 'application/pdf' ||
+        request.resource.contentType.matches('text/.*');
+    }
+
+    // 1. User profile images (owner read/write; 2MB image max)
+    match /profile-images/{uid}/{fileName} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if isSignedIn() && request.auth.uid == uid && isImage() && isValidFileSize(2);
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // 2. Private student recordings (owner-only access; never public; 10MB audio max)
+    match /student-recordings/{uid}/{recordingId}/{fileName} {
+      allow read, delete: if isSignedIn() && request.auth.uid == uid;
+      allow write: if isSignedIn() && request.auth.uid == uid && isAudio() && isValidFileSize(10);
+    }
+
+    // 3. Learning audio library (read signed-in; writes via trusted backend/admin only)
+    match /learning-audio/{curriculumId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // 4. Institutional learning resources (read signed-in; writes via trusted backend/admin only)
+    match /learning-resources/{institutionId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // 5. Assignment attachments (read signed-in; writes via trusted backend/admin only)
+    match /assignment-files/{assignmentId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // 6. Writing portfolio attachments (owner-only; 5MB max)
+    match /portfolio-files/{uid}/{fileName} {
+      allow read, delete: if isSignedIn() && request.auth.uid == uid;
+      allow write: if isSignedIn() && request.auth.uid == uid && isAllowedDocument() && isValidFileSize(5);
+    }
+  }
+}

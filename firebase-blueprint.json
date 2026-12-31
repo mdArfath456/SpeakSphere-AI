@@ -1,0 +1,441 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Core user profile and role metadata. Privileged roles are assigned only by verified Super Admin or institution admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "role": { "type": "string", "enum": ["super_admin", "school_admin", "college_admin", "teacher", "parent", "student", "learner"] },
+        "preferredLanguage": { "type": "string", "enum": ["English", "Telugu", "Hindi", "Tamil", "Kannada", "Malayalam", "Marathi"] },
+        "educationStage": { "type": "string", "maxLength": 80 },
+        "educationalCategory": { "type": "string", "maxLength": 60 },
+        "institutionName": { "type": "string", "maxLength": 140 },
+        "courseOrStream": { "type": "string", "maxLength": 100 },
+        "department": { "type": "string", "maxLength": 100 },
+        "section": { "type": "string", "maxLength": 40 },
+        "englishExperience": { "type": "string", "maxLength": 80 },
+        "learningGoals": { "type": "array", "items": { "type": "string" } },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "onboardingComplete": { "type": "boolean" },
+        "streakDays": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "preferredLanguage", "onboardingComplete", "createdAt", "updatedAt"]
+    },
+    "Institution": {
+      "title": "Institution",
+      "description": "Schools and colleges onboarded to SpeakSphere AI.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "type": { "type": "string", "enum": ["school", "college"] },
+        "city": { "type": "string", "maxLength": 80 },
+        "adminUid": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "type", "adminUid", "active", "createdAt"]
+    },
+    "ClassGroup": {
+      "title": "ClassGroup",
+      "description": "Academic classes, departments, courses, and sections.",
+      "type": "object",
+      "properties": {
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "section": { "type": "string", "maxLength": 40 },
+        "department": { "type": "string", "maxLength": 80 },
+        "teacherUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["institutionId", "name", "teacherUid", "createdAt"]
+    },
+    "TeacherAssignment": {
+      "title": "TeacherAssignment",
+      "description": "Maps teachers to assigned classes within an institution.",
+      "type": "object",
+      "properties": {
+        "teacherUid": { "type": "string", "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teacherUid", "classId", "institutionId", "createdAt"]
+    },
+    "ParentStudentLink": {
+      "title": "ParentStudentLink",
+      "description": "Verified link connecting a parent/guardian to a student.",
+      "type": "object",
+      "properties": {
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "verified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["parentUid", "studentUid", "verified", "createdAt"]
+    },
+    "CurriculumItem": {
+      "title": "CurriculumItem",
+      "description": "Published English curriculum items scoped by stage and skill.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "skill": { "type": "string", "enum": ["listening", "speaking", "reading", "writing"] },
+        "level": { "type": "string", "enum": ["Beginner", "Elementary", "Intermediate", "Upper Intermediate", "Advanced"] },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "skill", "level", "createdBy", "createdAt"]
+    },
+    "StudentSkillProfile": {
+      "title": "StudentSkillProfile",
+      "description": "Individual four-skill LSRW proficiency profile decoupled from class grade.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "listeningLevel": { "type": "string", "enum": ["Beginner", "Elementary", "Intermediate", "Upper Intermediate", "Advanced"] },
+        "speakingLevel": { "type": "string", "enum": ["Beginner", "Elementary", "Intermediate", "Upper Intermediate", "Advanced"] },
+        "readingLevel": { "type": "string", "enum": ["Beginner", "Elementary", "Intermediate", "Upper Intermediate", "Advanced"] },
+        "writingLevel": { "type": "string", "enum": ["Beginner", "Elementary", "Intermediate", "Upper Intermediate", "Advanced"] },
+        "listeningScore": { "type": "integer" },
+        "speakingScore": { "type": "integer" },
+        "readingScore": { "type": "integer" },
+        "writingScore": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "listeningLevel", "speakingLevel", "readingLevel", "writingLevel", "listeningScore", "speakingScore", "readingScore", "writingScore", "updatedAt"]
+    },
+    "Assessment": {
+      "title": "Assessment",
+      "description": "Placement and periodic LSRW assessment records.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["placement", "checkpoint", "module"] },
+        "listeningScore": { "type": "integer" },
+        "speakingScore": { "type": "integer" },
+        "readingScore": { "type": "integer" },
+        "writingScore": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "type", "listeningScore", "speakingScore", "readingScore", "writingScore", "createdAt"]
+    },
+    "LearningPlan": {
+      "title": "LearningPlan",
+      "description": "Personalized weekly learning plan generated from LSRW proficiency.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "focusSkill": { "type": "string", "enum": ["listening", "speaking", "reading", "writing"] },
+        "weeklyGoalMinutes": { "type": "integer" },
+        "summary": { "type": "string", "maxLength": 600 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "focusSkill", "weeklyGoalMinutes", "summary", "updatedAt"]
+    },
+    "DailyActivity": {
+      "title": "DailyActivity",
+      "description": "Completed daily English mission or practice session.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "skill": { "type": "string", "enum": ["listening", "speaking", "reading", "writing", "vocabulary", "ai_tutor"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "minutes": { "type": "integer" },
+        "score": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "skill", "title", "minutes", "createdAt"]
+    },
+    "AIConversation": {
+      "title": "AIConversation",
+      "description": "Stored AI tutor and real-life simulator conversation turns.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "mode": { "type": "string", "enum": ["tutor", "simulator", "debate", "storyworld"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "language": { "type": "string", "maxLength": 32 },
+        "summary": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "mode", "title", "createdAt"]
+    },
+    "MistakeRecord": {
+      "title": "MistakeRecord",
+      "description": "AI Mistake Memory entries tracking recurring grammar/vocabulary errors.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 80 },
+        "original": { "type": "string", "maxLength": 400 },
+        "corrected": { "type": "string", "maxLength": 400 },
+        "explanation": { "type": "string", "maxLength": 500 },
+        "occurrences": { "type": "integer" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "resolved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "category", "original", "corrected", "resolved", "createdAt"]
+    },
+    "VocabularyWord": {
+      "title": "VocabularyWord",
+      "description": "Learner vocabulary deck items for spaced repetition.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "word": { "type": "string", "maxLength": 80 },
+        "meaning": { "type": "string", "maxLength": 300 },
+        "example": { "type": "string", "maxLength": 300 },
+        "intervalDays": { "type": "integer" },
+        "repetitions": { "type": "integer" },
+        "easeFactor": { "type": "number" },
+        "nextReviewAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "word", "meaning", "intervalDays", "repetitions", "createdAt"]
+    },
+    "VocabularyReview": {
+      "title": "VocabularyReview",
+      "description": "Logged SM-2 spaced repetition review events.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "wordId": { "type": "string", "maxLength": 128 },
+        "quality": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "wordId", "quality", "createdAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Teacher-created class assignments.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string", "maxLength": 128 },
+        "teacherUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "skill": { "type": "string", "enum": ["listening", "speaking", "reading", "writing"] },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classId", "teacherUid", "title", "skill", "createdAt"]
+    },
+    "AssignmentSubmission": {
+      "title": "AssignmentSubmission",
+      "description": "Student submissions linked to assignments.",
+      "type": "object",
+      "properties": {
+        "assignmentId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "content": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["submitted", "reviewed"] },
+        "score": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assignmentId", "ownerId", "content", "status", "createdAt"]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "Reusable English lessons authored by faculty/admins.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "skill": { "type": "string", "enum": ["listening", "speaking", "reading", "writing"] },
+        "level": { "type": "string", "maxLength": 32 },
+        "teacherUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "skill", "level", "teacherUid", "createdAt"]
+    },
+    "ProgressHistory": {
+      "title": "ProgressHistory",
+      "description": "Weekly snapshots of learner LSRW progress.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 40 },
+        "listening": { "type": "integer" },
+        "speaking": { "type": "integer" },
+        "reading": { "type": "integer" },
+        "writing": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "label", "listening", "speaking", "reading", "writing", "createdAt"]
+    },
+    "Achievement": {
+      "title": "Achievement",
+      "description": "Unlocked badges and streak milestones.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "badgeKey": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 100 },
+        "earnedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "badgeKey", "title", "earnedAt"]
+    },
+    "StudentPortfolio": {
+      "title": "StudentPortfolio",
+      "description": "English Progress Passport summary.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "headline": { "type": "string", "maxLength": 160 },
+        "goal": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "headline", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notifications and parent-teacher updates.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 500 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "body", "read", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Administrative audit log entries for governance.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 160 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "createdAt"]
+    },
+    "LearningLevel": {
+      "title": "LearningLevel",
+      "description": "Reference proficiency tier catalog managed by Super Admin.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "maxLength": 40 },
+        "label": { "type": "string", "maxLength": 60 },
+        "minScore": { "type": "integer" },
+        "maxScore": { "type": "integer" }
+      },
+      "required": ["key", "label", "minScore", "maxScore"]
+    },
+    "AssessmentQuestion": {
+      "title": "AssessmentQuestion",
+      "description": "Reusable placement and module assessment questions.",
+      "type": "object",
+      "properties": {
+        "skill": { "type": "string", "enum": ["listening", "speaking", "reading", "writing"] },
+        "level": { "type": "string", "maxLength": 32 },
+        "prompt": { "type": "string", "maxLength": 600 },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["skill", "level", "prompt", "createdBy"]
+    },
+    "GroupActivity": {
+      "title": "GroupActivity",
+      "description": "Teacher-supervised group discussions and debate topics.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "topic": { "type": "string", "maxLength": 300 },
+        "teacherUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "topic", "teacherUid", "status", "createdAt"]
+    },
+    "GroupParticipant": {
+      "title": "GroupParticipant",
+      "description": "Student entries in moderated group discussion activities.",
+      "type": "object",
+      "properties": {
+        "activityId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "contribution": { "type": "string", "maxLength": 1200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["activityId", "ownerId", "createdAt"]
+    },
+    "DailySession": {
+      "title": "DailySession",
+      "description": "Persistent per-student daily dynamic question session keyed by {uid}_{YYYYMMDD}.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "sessionDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "stageId": { "type": "string", "maxLength": 60 },
+        "stageLabel": { "type": "string", "maxLength": 80 },
+        "ageGroup": { "type": "string", "maxLength": 40 },
+        "programme": { "type": "string", "maxLength": 80 },
+        "difficultyMode": { "type": "string", "enum": ["adaptive", "easy", "medium", "difficult"] },
+        "focusSkill": { "type": "string", "maxLength": 24 },
+        "provider": { "type": "string", "maxLength": 64 },
+        "questions": { "type": "array", "items": { "type": "object" } },
+        "completedCount": { "type": "integer" },
+        "totalCount": { "type": "integer" },
+        "averageScore": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "sessionDate", "stageId", "stageLabel", "difficultyMode", "status", "questions", "completedCount", "totalCount", "averageScore", "createdAt", "updatedAt"]
+    },
+    "QuestionHistory": {
+      "title": "QuestionHistory",
+      "description": "Compact owner-private ledger of seen and completed question fingerprints to prevent repetition across days.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "completedFingerprints": { "type": "array", "items": { "type": "string" } },
+        "askedFingerprints": { "type": "array", "items": { "type": "string" } },
+        "totalAnswered": { "type": "integer" },
+        "totalCorrect": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "completedFingerprints", "askedFingerprints", "totalAnswered", "totalCorrect", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "UserProfile", "description": "User profiles and non-escalatable role metadata." },
+    "/institutions/{institutionId}": { "schema": "Institution", "description": "Registered schools and colleges." },
+    "/classes/{classId}": { "schema": "ClassGroup", "description": "Classes, courses, and sections." },
+    "/teacherAssignments/{assignmentId}": { "schema": "TeacherAssignment", "description": "Teacher-to-class mappings." },
+    "/parentStudentLinks/{linkId}": { "schema": "ParentStudentLink", "description": "Verified parent-student relationships." },
+    "/curriculum/{itemId}": { "schema": "CurriculumItem", "description": "Platform and institutional curriculum library." },
+    "/studentSkillProfiles/{userId}": { "schema": "StudentSkillProfile", "description": "Individual four-skill LSRW proficiency profile." },
+    "/assessments/{assessmentId}": { "schema": "Assessment", "description": "Placement and checkpoint assessment results." },
+    "/learningPlans/{userId}": { "schema": "LearningPlan", "description": "Personalized learning plans." },
+    "/dailyActivities/{activityId}": { "schema": "DailyActivity", "description": "Completed daily English practice logs." },
+    "/aiConversations/{conversationId}": { "schema": "AIConversation", "description": "Saved AI tutor and simulator sessions." },
+    "/mistakeHistory/{mistakeId}": { "schema": "MistakeRecord", "description": "AI Mistake Memory entries." },
+    "/vocabulary/{wordId}": { "schema": "VocabularyWord", "description": "Spaced-repetition vocabulary cards." },
+    "/vocabularyReviews/{reviewId}": { "schema": "VocabularyReview", "description": "Vocabulary review logs." },
+    "/assignments/{assignmentId}": { "schema": "Assignment", "description": "Teacher-issued class assignments." },
+    "/assignmentSubmissions/{submissionId}": { "schema": "AssignmentSubmission", "description": "Student assignment submissions." },
+    "/lessons/{lessonId}": { "schema": "Lesson", "description": "Teacher-authored lessons." },
+    "/progressHistory/{entryId}": { "schema": "ProgressHistory", "description": "Historical LSRW score snapshots." },
+    "/achievements/{achievementId}": { "schema": "Achievement", "description": "Earned badges and milestones." },
+    "/studentPortfolios/{userId}": { "schema": "StudentPortfolio", "description": "English Progress Passport documents." },
+    "/notifications/{notificationId}": { "schema": "Notification", "description": "User notifications and parent-teacher notes." },
+    "/auditLogs/{logId}": { "schema": "AuditLog", "description": "Governance audit logs accessible to Super Admin." },
+    "/learningLevels/{levelId}": { "schema": "LearningLevel", "description": "Reference proficiency tier catalog." },
+    "/assessmentQuestions/{questionId}": { "schema": "AssessmentQuestion", "description": "Assessment question bank." },
+    "/groupActivities/{activityId}": { "schema": "GroupActivity", "description": "Teacher-supervised group discussion rooms." },
+    "/groupParticipants/{participantId}": { "schema": "GroupParticipant", "description": "Participant entries in group rooms." },
+    "/dailySessions/{sessionId}": { "schema": "DailySession", "description": "Owner-private daily personalized Gemini question sessions." },
+    "/questionHistory/{userId}": { "schema": "QuestionHistory", "description": "Owner-private deduplication and completion history ledger." }
+  }
+}

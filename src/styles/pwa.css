@@ -1,0 +1,117 @@
+/* SpeakSphere AI — Compact One-Click PWA Install Popup & Offline Notice */
+@keyframes pwaSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pwa-install-card {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 9000;
+  width: min(372px, calc(100vw - 24px));
+  padding: 16px;
+  border-radius: var(--radius-xl);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(99, 91, 255, 0.2);
+  box-shadow: 0 20px 44px -14px rgba(23, 32, 51, 0.2), 0 4px 14px rgba(99, 91, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: pwaSlideUp 220ms var(--ease-out) backwards;
+}
+
+.pwa-install-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.pwa-app-icon-wrap {
+  flex-shrink: 0;
+  border-radius: 11px;
+  box-shadow: 0 6px 14px rgba(99, 91, 255, 0.22);
+}
+
+.pwa-install-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pwa-install-title {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.pwa-install-desc {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.pwa-install-status {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-subtle);
+  line-height: 1.4;
+}
+
+.pwa-install-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pwa-install-actions .btn {
+  flex: 1;
+}
+
+.pwa-install-actions .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Subtle Offline Banner */
+.pwa-offline-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 9500;
+  max-width: calc(100vw - 24px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: #172033;
+  color: #ffffff;
+  font-size: 0.83rem;
+  font-weight: 500;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.24);
+}
+
+@media (max-width: 640px) {
+  .pwa-install-card {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+    padding: 15px;
+  }
+}

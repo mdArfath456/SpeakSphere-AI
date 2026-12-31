@@ -1,0 +1,6 @@
+{
+  "name": "SpeakSphere AI",
+  "description": "Learn English. Practise Real Life. Build Confidence. An AI-powered LSRW English learning ecosystem for schools, colleges, and individual learners.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
