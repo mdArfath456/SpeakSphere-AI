@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase/config.js';
 import { callAiEndpoint, getActiveAuthToken } from '../lib/apiClient.js';
+import { buildApiUrl } from '../lib/apiConfig.js';
 import {
   deleteGuestStory,
   getGuestStories,
@@ -39,7 +40,7 @@ export async function requestStoryImage({ story, scene = null, assetId, isCover 
 
   const doPost = async (forceRefresh = false) => {
     const token = forceRefresh ? await getActiveAuthToken(true) : initialToken;
-    return fetch('/api/ai/storyworld/image', {
+    return fetch(buildApiUrl('/api/ai/storyworld/image'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -82,7 +83,7 @@ export async function fetchCachedStoryImageBlobUrl(storyId, assetId) {
 
   const doGet = async (forceRefresh = false) => {
     const token = forceRefresh ? await getActiveAuthToken(true) : initialToken;
-    return fetch(`/api/ai/storyworld/images/${encodeURIComponent(safeStoryId)}/${encodeURIComponent(safeAssetId)}`, {
+    return fetch(buildApiUrl(`/api/ai/storyworld/images/${encodeURIComponent(safeStoryId)}/${encodeURIComponent(safeAssetId)}`), {
       method: 'GET',
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -237,7 +238,7 @@ export async function deleteSavedStory(user, storyId) {
   try {
     const token = await getActiveAuthToken();
     if (!token) return;
-    await fetch(`/api/ai/storyworld/assets/${encodeURIComponent(safeStoryId)}`, {
+    await fetch(buildApiUrl(`/api/ai/storyworld/assets/${encodeURIComponent(safeStoryId)}`), {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
     });

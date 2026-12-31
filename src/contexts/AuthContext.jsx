@@ -18,6 +18,7 @@ import {
   markOnboardingCompletedLocally,
   resolveEffectiveOnboardingComplete,
 } from '../lib/authRedirect.js';
+import { buildApiUrl } from '../lib/apiConfig.js';
 import {
   clearGuestSession,
   isGuestUser,
@@ -116,7 +117,7 @@ export function AuthProvider({ children }) {
   const guestActiveRef = useRef(false);
 
   const requestGuestSessionFromServer = useCallback(async () => {
-    const resp = await fetch('/api/guest/session', {
+    const resp = await fetch(buildApiUrl('/api/guest/session'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     });

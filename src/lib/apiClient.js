@@ -1,4 +1,5 @@
 import { auth } from '../firebase/config.js';
+import { buildApiUrl } from './apiConfig.js';
 import {
   getGuestSession,
   isGuestSessionActive,
@@ -31,7 +32,7 @@ export async function callAiEndpoint(path, payload) {
     if (!token) {
       throw new Error('Please sign in or continue as guest first to use AI coaching features.');
     }
-    return fetch(path, {
+    return fetch(buildApiUrl(path), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

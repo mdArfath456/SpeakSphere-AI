@@ -1,4 +1,5 @@
 import { callAiEndpoint } from '../lib/apiClient.js';
+import { buildApiUrl } from '../lib/apiConfig.js';
 import { SUPPORTED_LANGUAGES, detectLearningGaps, generateStudyPlan } from '../lib/lsrwEngine.js';
 
 export const AI_CAPABILITIES = {
@@ -62,7 +63,7 @@ export function requestTutorCoaching(payload) {
  * Checks whether the protected backend AI service and auth verifier are ready.
  */
 export async function checkAiBackendHealth() {
-  const res = await fetch('/api/health');
+  const res = await fetch(buildApiUrl('/api/health'));
   if (!res.ok) {
     throw new Error('Could not reach the SpeakSphere AI backend.');
   }

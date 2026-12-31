@@ -9,6 +9,7 @@ import {
   saveVoiceResumeState,
 } from './liveVoiceService.js';
 import { sanitizeErrorMessage } from '../agent/geminiGatewayService.js';
+import { isOriginAllowed } from '../../src/lib/apiConfig.js';
 
 const AUTH_TIMEOUT_MS = 10_000;
 const MAX_AUDIO_BASE64_BYTES = 65_536;
@@ -50,7 +51,7 @@ function checkSessionRateLimit(uid, isGuest = false) {
  * bidirectional PCM16 audio directly between the browser and Google Gemini Live API.
  * Never exposes GEMINI_API_KEY to the browser.
  */
-export function attachLiveVoiceWebSocketServer(httpServer, { verifyIdTokenValue }) {
+export function attachLiveVoiceWebSocketServer(httpServer, { verifyIdTokenValue, allowedOrigins = [] }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
 
   httpServer.on('upgrade', (req, socket, head) => {
@@ -59,6 +60,20 @@ export function attachLiveVoiceWebSocketServer(httpServer, { verifyIdTokenValue 
       if (reqUrl.pathname !== '/api/live-voice') {
         // Leave all other upgrade paths (e.g. Vite HMR) completely untouched
         return;
+      }
+      const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+      if (originHeader) {
+        let sameOrigin = false;
+        try {
+          sameOrigin = new URL(originHeader).host.toLowerCase() === String(req.headers.host || '').toLowerCase();
+        } catch {
+          sameOrigin = false;
+        }
+        if (!sameOrigin && !isOriginAllowed(originHeader, allowedOrigins)) {
+          socket.write('HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nOrigin not allowed');
+          socket.destroy();
+          return;
+        }
       }
       wss.handleUpgrade(req, socket, head, (ws) => {
         wss.emit('connection', ws, req);

@@ -1,4 +1,5 @@
 import { callAiEndpoint, getActiveAuthToken } from '../lib/apiClient.js';
+import { buildApiUrl } from '../lib/apiConfig.js';
 import { isGuestSessionActive } from '../lib/guestSession.js';
 
 async function getAgentEndpoint(path) {
@@ -12,7 +13,7 @@ async function getAgentEndpoint(path) {
   if (!token) {
     throw new Error('Please sign in first to check AI Agent status.');
   }
-  const response = await fetch(path, {
+  const response = await fetch(buildApiUrl(path), {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${token}`,

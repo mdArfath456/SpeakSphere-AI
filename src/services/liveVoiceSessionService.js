@@ -1,4 +1,5 @@
 import { getActiveAuthToken } from '../lib/apiClient.js';
+import { buildApiUrl, buildWebSocketUrl } from '../lib/apiConfig.js';
 import {
   computeReconnectDelayMs,
   createLiveAudioPlayer,
@@ -42,8 +43,7 @@ const MAX_PCM_OUTBOX = 16;
 let preferHttpStream = false;
 
 function buildLiveWsUrl() {
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}/api/live-voice`;
+  return buildWebSocketUrl('/api/live-voice');
 }
 
 /**
@@ -182,7 +182,7 @@ export function createLiveVoiceSessionController({
       const closingId = httpSessionId;
       const closingToken = httpToken;
       httpSessionId = '';
-      fetch(`/api/live-voice/session/${encodeURIComponent(closingId)}/close`, {
+      fetch(buildApiUrl(`/api/live-voice/session/${encodeURIComponent(closingId)}/close`), {
         method: 'POST',
         headers: closingToken ? { Authorization: `Bearer ${closingToken}` } : {},
         keepalive: true,
@@ -382,7 +382,7 @@ export function createLiveVoiceSessionController({
     const sid = httpSessionId;
     const tok = httpToken;
     try {
-      const resp = await fetch(`/api/live-voice/session/${encodeURIComponent(sid)}/audio`, {
+      const resp = await fetch(buildApiUrl(`/api/live-voice/session/${encodeURIComponent(sid)}/audio`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -430,7 +430,7 @@ export function createLiveVoiceSessionController({
     const abort = new AbortController();
     httpAbort = abort;
 
-    const resp = await fetch('/api/live-voice/session', {
+    const resp = await fetch(buildApiUrl('/api/live-voice/session'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -909,7 +909,7 @@ export function createLiveVoiceSessionController({
       if (activeTransport === 'http-stream' && httpSessionId) {
         try {
           const tok = httpToken || await getFreshFirebaseToken(false);
-          let resp = await fetch(`/api/live-voice/session/${encodeURIComponent(httpSessionId)}/text`, {
+          let resp = await fetch(buildApiUrl(`/api/live-voice/session/${encodeURIComponent(httpSessionId)}/text`), {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -919,7 +919,7 @@ export function createLiveVoiceSessionController({
           });
           if (resp.status === 401) {
             const refreshed = await getFreshFirebaseToken(true);
-            resp = await fetch(`/api/live-voice/session/${encodeURIComponent(httpSessionId)}/text`, {
+            resp = await fetch(buildApiUrl(`/api/live-voice/session/${encodeURIComponent(httpSessionId)}/text`), {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -944,7 +944,7 @@ export function createLiveVoiceSessionController({
       if (activeTransport === 'websocket' && ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'context_update', config: partialConfig }));
       } else if (activeTransport === 'http-stream' && httpSessionId && httpToken) {
-        fetch(`/api/live-voice/session/${encodeURIComponent(httpSessionId)}/context`, {
+        fetch(buildApiUrl(`/api/live-voice/session/${encodeURIComponent(httpSessionId)}/context`), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

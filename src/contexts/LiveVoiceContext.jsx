@@ -18,6 +18,7 @@ import {
 import { loadStudentMistakes } from '../services/learningLabService.js';
 import { mapLiveErrorCodeToState } from '../lib/liveAudioPipeline.js';
 import { getActiveAuthToken } from '../lib/apiClient.js';
+import { buildApiUrl } from '../lib/apiConfig.js';
 import { isGuestUser } from '../lib/guestSession.js';
 
 const LiveVoiceContext = createContext(null);
@@ -127,7 +128,7 @@ export function LiveVoiceProvider({ children }) {
 
   const checkHealth = useCallback(async () => {
     try {
-      const res = await fetch('/api/health');
+      const res = await fetch(buildApiUrl('/api/health'));
       if (!res.ok) throw new Error('offline');
       const data = await res.json();
       setHealthStatus(data?.geminiLiveConfigured ? 'online' : 'offline');
@@ -460,7 +461,7 @@ export function LiveVoiceProvider({ children }) {
     try {
       const idToken = await getActiveAuthToken(true);
       if (!idToken) throw new Error('No active session token');
-      const resp = await fetch('/api/live-voice/check', {
+      const resp = await fetch(buildApiUrl('/api/live-voice/check'), {
         headers: { Authorization: `Bearer ${idToken}` },
       });
       const data = await resp.json().catch(() => ({}));

@@ -15,7 +15,9 @@ services:
       - key: LSRW_GEMINI_MODEL
         value: gemini-3.5-flash-lite
       - key: LSRW_GEMINI_TIMEOUT_MS
-        value: "30000"
+        value: "60000"
+      - key: GEMINI_TIMEOUT_MS
+        value: "60000"
       # Service 2: Dedicated Real-Time Conversational Voice Tutor (Gemini Live API)
       - key: VOICE_GEMINI_API_KEY
         sync: false
@@ -23,8 +25,15 @@ services:
         value: gemini-4-live
       - key: VOICE_GEMINI_TIMEOUT_MS
         value: "60000"
-      # App & Firebase
+      # App, CORS (for Vercel frontend), Guest Session & Firebase
       - key: APP_URL
         sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: GUEST_SESSION_SECRET
+        generateValue: true
+      # Optional: falls back to committed firebase-applet-config.json when unset
       - key: FIREBASE_WEB_API_KEY
         sync: false

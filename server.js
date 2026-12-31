@@ -11,6 +11,7 @@ import {
   validateGeneratedQuestion,
 } from './src/lib/questionEngine.js';
 import { normalizeDailyMissions } from './src/lib/learningLabs.js';
+import { isOriginAllowed, parseAllowedOrigins } from './src/lib/apiConfig.js';
 import { createAiAgentRouter } from './server/agent/aiAgentController.js';
 import {
   classifyGeminiError,
@@ -286,6 +287,46 @@ function buildConversationInput(history, latestMessage) {
 
 const app = express();
 app.disable('x-powered-by');
+
+// Strict CORS allowlist for split deployments (e.g. Vercel frontend + Render backend).
+// Uses Bearer tokens (no cross-site cookies), so credentials mode is intentionally omitted.
+const allowedOrigins = parseAllowedOrigins(
+  process.env.FRONTEND_URL,
+  process.env.CORS_ALLOWED_ORIGINS,
+  process.env.APP_URL,
+  'http://localhost:3000',
+  'http://localhost:5173',
+  'http://127.0.0.1:3000',
+  'http://127.0.0.1:5173',
+);
+
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api/')) {
+    return next();
+  }
+  const requestOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  const originAllowed = !requestOrigin || isOriginAllowed(requestOrigin, allowedOrigins);
+
+  if (requestOrigin) {
+    res.vary('Origin');
+  }
+
+  if (requestOrigin && originAllowed) {
+    res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
+    res.setHeader('Access-Control-Max-Age', '86400');
+  }
+
+  if (req.method === 'OPTIONS') {
+    if (!originAllowed) {
+      return res.status(403).json({ error: 'Origin not allowed by CORS policy.' });
+    }
+    return res.sendStatus(204);
+  }
+
+  return next();
+});
 
 // Audio transcription route accepts up to 12mb JSON (for base64 voice clips); all other routes stay capped at 256kb.
 const standardJsonParser = express.json({ limit: '256kb' });
@@ -1769,7 +1810,7 @@ async function startServer() {
   }
 
   const httpServer = http.createServer(app);
-  attachLiveVoiceWebSocketServer(httpServer, { verifyIdTokenValue });
+  attachLiveVoiceWebSocketServer(httpServer, { verifyIdTokenValue, allowedOrigins });
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`SpeakSphere AI server running on http://localhost:${PORT}`);
