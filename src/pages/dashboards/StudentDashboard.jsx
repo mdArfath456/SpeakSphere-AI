@@ -4,6 +4,7 @@ import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import {
   ArrowRight,
   BookOpen,
+  Calendar,
   CheckCircle2,
   Clock,
   Flame,
@@ -31,13 +32,7 @@ import { getGuestActivities, isGuestUser } from '../../lib/guestSession.js';
 import { buildSkillMasteryMap, detectLearningGaps, generateStudyPlan } from '../../lib/lsrwEngine.js';
 import { computeDashboardMetrics } from '../../lib/progressStats.js';
 import { ERROR_CATEGORIES, logAppError, toUserFriendlyError } from '../../lib/errorHandler.js';
-
-function getGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
+import { getDashboardGreeting } from '../../lib/occasionGreeting.js';
 
 export function StudentDashboard({ mode = 'student' }) {
   const { user, profile, skillProfile, skillProfileError, retryLoadProfile } = useAuth();
@@ -157,6 +152,7 @@ export function StudentDashboard({ mode = 'student' }) {
   }, [recentActivities]);
 
   const firstName = profile?.displayName?.split(' ')[0] || 'Learner';
+  const greeting = getDashboardGreeting();
   const focusRoute = metrics.hasSkillScores ? `/learn/${metrics.weakestSkill}` : '/placement';
   const showNewUserBanner = !loadingActivities && !activitiesError && !skillProfileError && !metrics.hasAnyProgress;
 
@@ -165,9 +161,20 @@ export function StudentDashboard({ mode = 'student' }) {
       {/* Welcome Banner */}
       <section className="dashboard-welcome-card">
         <div>
+          {greeting.occasion && (
+            <p className="dashboard-occasion-line" data-testid="dashboard-occasion-label">
+              <Calendar size={14} aria-hidden="true" />
+              <span>{greeting.occasion.name} · {greeting.timeGreeting}</span>
+            </p>
+          )}
           <h1 className="dashboard-welcome-title">
-            {getGreeting()}, {firstName}
+            {greeting.headline}, {firstName}
           </h1>
+          {greeting.occasion && (
+            <p className="dashboard-occasion-wish" data-testid="dashboard-occasion-wish">
+              {greeting.wish}
+            </p>
+          )}
           <p className="dashboard-welcome-sub">
             {showNewUserBanner ? (
               'Welcome! Your English learning journey starts here. Complete your first lesson to begin tracking your progress.'
